@@ -12,11 +12,11 @@ sys.path.insert(0,str(ROOT/'scripts/acceptance'))
 class AndroidPrebootHostTest(unittest.TestCase):
     def test_both_motion_sides_pin_standard_runner_and_keep_native_contract(self):
         workflow=(ROOT/'.github/workflows/motion-review.yml').read_text()
-        self.assertIn("runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-24.04' }}",workflow)
+        self.assertIn("runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'ubuntu-24.04' }}",workflow)
         self.assertIn('side: [baseline, candidate]',workflow)
         action=workflow.split('uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d',1)[1]
         for value in ("api-level: '36'", "system-image-api-level: '36.1'", 'arch: x86_64',
-                      'target: google_apis_playstore','profile: ${{ env.AVD_DEVICE }}',
+                      'target: google_apis\n','profile: ${{ env.AVD_DEVICE }}',
                       'cores: 3','ram-size: 4096M','disable-animations: false',
                       '-gpu swiftshader_indirect -no-snapshot','-skin 1080x2424 -dpi-device 420',
                       'pre-emulator-launch-script: bash scripts/acceptance/android_adb.sh start --host-diagnostics',

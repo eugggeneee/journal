@@ -28,7 +28,7 @@ jobs:
       github.event.pull_request.user.login == 'eugggeneee' && startsWith(github.head_ref, 'beta/')) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       github.triggering_actor == 'eugggeneee'))
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     concurrency:
       group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-serial
       queue: max
@@ -82,7 +82,7 @@ jobs:
           bash scripts/icons/select_xcode.sh
           test "$(uname -m)" = x86_64
           test "${RUNNER_ARCH:-}" = X64
-          [[ "$(sw_vers -productVersion)" == 15.* ]]
+          [[ "$(sw_vers -productVersion)" == 26.* ]]
           test "$(xcodebuild -version)" = $'Xcode 26.3\nBuild version 17C529'
           test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 26.2
           test -d "$(xcode-select -p)/Applications/Simulator.app"

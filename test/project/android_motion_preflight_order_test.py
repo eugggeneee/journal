@@ -37,6 +37,11 @@ class AndroidMotionPreflightOrderTest(unittest.TestCase):
         self.commands=[]
         self.admitted=False
         self.failure=False
+        # The exact image gate is exercised separately with SDK metadata and
+        # live-response fixtures. Keep this test focused on existing ordering.
+        image = patch.object(review.android_motion_image, 'admit', return_value={})
+        self.image = image.start()
+        self.addCleanup(image.stop)
 
     def fake_read(self,*cmd,timeout=30,**kwargs):
         self.commands.append(cmd)
@@ -84,6 +89,7 @@ class AndroidMotionPreflightOrderTest(unittest.TestCase):
             self.assertLess(gate_index,first_wm)
             self.assertLess(gate_index,first_settings)
             diagnostics.assert_not_called()
+            self.image.assert_called_once()
         source=(ROOT/'scripts/video/motion_review.py').read_text()
         capture=source.split('def capture(',1)[1]
         self.assertLess(capture.index('emulator(out)'),capture.index('android_ready(device)'))
@@ -102,6 +108,20 @@ class AndroidMotionPreflightOrderTest(unittest.TestCase):
             diagnostics.assert_called_once_with(list(ADB),self.out)
             self.assertFalse(any('wm' in c or 'settings' in c for c in self.commands))
             self.assertIn('preconfiguration-readiness',(self.out/'failure.txt').read_text())
+
+    def test_failed_image_gate_does_not_mutate_display_or_install(self):
+        error=ValueError('wrong stock guest image')
+        self.image.side_effect=error
+        with patch.object(review,'read',side_effect=self.fake_read), \
+                patch.object(review,'android_ready',side_effect=self.observe), \
+                patch.object(review,'diagnostics') as diagnostics:
+            with self.assertRaises(ValueError) as caught:
+                review.emulator(self.out)
+            self.assertIs(caught.exception,error)
+            self.image.assert_called_once()
+            diagnostics.assert_called_once_with(list(ADB),self.out)
+            self.assertFalse(any('wm' in c or 'settings' in c for c in self.commands))
+            self.assertIn('motion-image-identity',(self.out/'failure.txt').read_text())
 
     def test_real_density_exit224_remains_terminal_and_is_preserved(self):
         self.failure=True

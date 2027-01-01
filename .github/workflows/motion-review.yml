@@ -18,6 +18,7 @@ on:
       - '.github/workflows/motion-review.yml'
       - '.github/workflows/android-motion-launch.yml'
       - 'scripts/video/android_launch_handoff.py'
+      - 'scripts/video/android_motion_image.py'
       - 'scripts/video/AndroidLaunchSigner.java'
       - 'scripts/video/motion_review*'
       - 'scripts/video/SimulatorWindow.swift'
@@ -131,9 +132,10 @@ jobs:
       matrix:
         platform: [ios, android]
         side: [baseline, candidate]
-    # Controlled standard Sequoia Intel pool (14GB) for both iOS sides. Keep default Flutter DDS.
-    # Controlled Android host experiment: identical stock AVD, pinned standard LTS runner.
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-24.04' }}
+    # Controlled standard Tahoe Intel pool (14GB) for both iOS sides. Keep default Flutter DDS.
+    # Controlled Android motion comparison: same official Google APIs API 36.1 rev4 image,
+    # Pixel 10 profile and pinned standard LTS runner for both sides.
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'ubuntu-24.04' }}
     # Share the Apple admission queue with widget-probes for the same PR SHA.
     # Multiple pending jobs must not replace one another. Android stays parallel.
     concurrency:
@@ -192,7 +194,7 @@ jobs:
             bash scripts/icons/select_xcode.sh
             test "$(uname -m)" = x86_64
             test "${RUNNER_ARCH:-}" = X64
-            [[ "$(sw_vers -productVersion)" == 15.* ]]
+            [[ "$(sw_vers -productVersion)" == 26.* ]]
             test "$(xcodebuild -version)" = $'Xcode 26.3\nBuild version 17C529'
             test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 26.2
             test -d "$(xcode-select -p)/Applications/Simulator.app"
@@ -247,7 +249,7 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = x86_64
           test "${RUNNER_ARCH:-}" = X64
-          [[ "$(sw_vers -productVersion)" == 15.* ]]
+          [[ "$(sw_vers -productVersion)" == 26.* ]]
           xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -target x86_64-apple-macosx15.0 \
             scripts/video/SimulatorWindow.swift -o "$RUNNER_TEMP/journal-window-capture"
       - name: Записать iPhone 17
@@ -299,7 +301,7 @@ jobs:
           api-level: '36'
           system-image-api-level: '36.1'
           arch: x86_64
-          target: google_apis_playstore
+          target: google_apis
           profile: ${{ env.AVD_DEVICE }}
           avd-name: Journal_Pixel10_AppScreens
           cores: 3
@@ -307,7 +309,7 @@ jobs:
           emulator-boot-timeout: 660
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
           disable-animations: false
-          pre-emulator-launch-script: bash scripts/acceptance/android_adb.sh start --host-diagnostics
+          pre-emulator-launch-script: bash scripts/acceptance/android_adb.sh start --host-diagnostics && python3 scripts/video/android_motion_image.py
           script: bash scripts/acceptance/android_adb.sh probe python3 scripts/video/motion_review.py record --app capture-app
       - name: Проверить кадры, метрики и установку
         run: python3 scripts/video/motion_review.py verify --out "$RUNNER_TEMP/motion-review"
@@ -326,6 +328,7 @@ jobs:
           path: |
             ${{ runner.temp }}/motion-review/
             ${{ runner.temp }}/tour.log
+            ${{ runner.temp }}/journal-android-motion-image.json
           compression-level: 0
           retention-days: 3
           if-no-files-found: warn

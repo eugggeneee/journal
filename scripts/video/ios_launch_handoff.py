@@ -360,7 +360,7 @@ def native_product(bundle,entries):
 def native_toolchain(app):
     arch=read('uname','-m',timeout=10);os_version=read('sw_vers','-productVersion',timeout=10)
     xcode=read('xcodebuild','-version',timeout=30);sdk=read('xcrun','--sdk','iphonesimulator','--show-sdk-version',timeout=30)
-    require(arch=='x86_64' and os.environ.get('RUNNER_ARCH')=='X64' and os_version.startswith('15.') and
+    require(arch=='x86_64' and os.environ.get('RUNNER_ARCH')=='X64' and os_version.startswith('26.') and
             xcode=='Xcode 26.3\nBuild version 17C529' and sdk=='26.2', 'Wrong native launch toolchain')
     return dict(hostArch=arch,hostOS=os_version,runnerArch='X64',imageOS=os.environ.get('ImageOS','unknown'),
                 imageVersion=os.environ.get('ImageVersion','unknown'),xcode=xcode,iosSimulatorSDK=sdk,
@@ -494,7 +494,7 @@ def verify(out,r):
             value['command']==r['launch']['command']==IOS_BUILD and value['observerSHA256']==r['launch']['observerSHA256'] and
             value['testSHA256']==r['testSHA256'] and value['fixtureSHA256']==r['fixtureSHA256'] and
             value['lockSHA256']==r['lockSHA256'] and tool['hostArch']=='x86_64' and tool['runnerArch']=='X64' and
-            tool['hostOS'].startswith('15.') and tool['xcode']=='Xcode 26.3\nBuild version 17C529' and tool['iosSimulatorSDK']=='26.2' and
+            tool['hostOS'].startswith('26.') and tool['xcode']=='Xcode 26.3\nBuild version 17C529' and tool['iosSimulatorSDK']=='26.2' and
             set(tool['flutter'])=={'frameworkVersion','frameworkRevision','engineRevision','dartSdkVersion'} and
             all(isinstance(v,str) and v and r['toolchain'].get(k)==v for k,v in tool['flutter'].items()) and
             kernel is not None and kernel['size']>0 and value['binarySHA256']==product['binarySHA256']==kernel['sha256']==r['launch']['binarySHA256'] and

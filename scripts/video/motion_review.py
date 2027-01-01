@@ -19,6 +19,7 @@ from native import Chapters, capture_artwork_args, capture_clock, digest, dump, 
 from launch_clock import AndroidLaunch, verify_launch, READY, seconds_on_avd, clock_receipt
 from window_capture import AppleReview, verify_window, READY as WINDOW_READY, TARGET as IOS_TYPE, RUNTIME as IOS_RUNTIME
 import ios_motion_host
+import android_motion_image
 
 HERE = Path(__file__).resolve().parent
 TARGET = 'integration_test/journal_screens_test.dart'
@@ -482,7 +483,7 @@ def emulator(out):
         # or settings configuration. No service error is retried or swallowed.
         android_ready(device)
 
-        stage = 'display-configuration'
+        stage = 'motion-image-identity'
         def shell(*args):
             return read(*adb, 'shell', *args)
         roots = [Path(os.environ['ANDROID_USER_HOME']), Path.home()/'.android']
@@ -492,6 +493,9 @@ def emulator(out):
         require(len(configs) == 1, 'Missing or ambiguous AVD config')
         config = configs.pop()
         fingerprint = shell('getprop', 'ro.build.fingerprint')
+        image = android_motion_image.admit(out, config, adb, read, fingerprint)
+
+        stage = 'display-configuration'
         parse_device(config.read_text(), avd, console, shell('wm', 'size'),
                      shell('getprop', 'ro.build.version.sdk'), fingerprint, tablet=False)
         shell('settings', 'put', 'system', 'system_locales', 'ru-BY')
@@ -501,8 +505,8 @@ def emulator(out):
         shell('wm', 'user-rotation', 'lock', '0')
         shell('wm', 'density', '400')
         return device, dict(environment='Android Emulator', model='Pixel 10', api='36',
-                            fingerprint=fingerprint, configSHA256=digest(config),
-                            displaySize=display_settings(shell('wm', 'density')))
+                            fingerprint=fingerprint,
+                            displaySize=display_settings(shell('wm', 'density')), **image)
     except Exception as exc:
         # capture() has not started its server/writer yet. Preserve the real
         # failure and diagnostics here, without inspecting an unverified device.
@@ -960,6 +964,7 @@ def verify(out):
         require(command.count('-d') == 1 and
                 r['device']['anrWindow'] == evidence(out,command[command.index('-d')+1]),
                 'Android ANR evidence mismatch')
+        android_motion_image.verify(out,r,command[command.index('-d')+1])
     require(r['scenes'] == expected(changed), 'Missing route')
     size = select_profile(r['target'], 'phone-portrait')['encodedFramebuffer']
     require(r['tourCodec'] == ('hevc' if r['target']=='ios' else 'h264'), 'Unexpected tour codec')

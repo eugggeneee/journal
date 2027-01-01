@@ -28,7 +28,7 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
         self.assertNotIn('motion_review.py build-launch --app capture-app',flow)
         self.assertIn('motion_review.py build-launch --app capture-app',producer.read_text())
         self.assertLess(flow.index('android_launch_handoff.py consume'),flow.index('uses: reactivecircus/android-emulator-runner'))
-        for retained in ('target: google_apis_playstore',"system-image-api-level: '36.1'",'cores: 3','ram-size: 4096M',
+        for retained in ('target: google_apis\n',"system-image-api-level: '36.1'",'cores: 3','ram-size: 4096M',
                          '-gpu swiftshader_indirect -no-snapshot','disable-animations: false'):
             self.assertIn(retained,flow)
 

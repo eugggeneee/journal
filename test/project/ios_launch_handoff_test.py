@@ -160,7 +160,7 @@ class IOSLaunchHandoffTest(unittest.TestCase):
         output=self.root/'sealed'
         producer=self.ctx|{'attempt':'1'}
         flutter=dict(frameworkVersion='3.50.3',frameworkRevision='framework',engineRevision='engine',dartSdkVersion='3.14.3')
-        native=dict(hostArch='x86_64',hostOS='15.8.3',runnerArch='X64',imageOS='macos15',
+        native=dict(hostArch='x86_64',hostOS='26.7.3',runnerArch='X64',imageOS='macos26',
                     imageVersion='fixture',xcode='Xcode 26.3\nBuild version 17C529',iosSimulatorSDK='26.2',flutter=flutter)
         def codesign(command,**kwargs):
             return subprocess.CompletedProcess(command,0,'','Identifier=eugggeneee.journal\nCDHash='+'a'*40+'\nSignature=adhoc\n')
@@ -173,12 +173,14 @@ class IOSLaunchHandoffTest(unittest.TestCase):
         self.assertEqual(value['treeSHA256'],h.tree_digest(value['tree']))
         # The consumer starts from a separate clean source (no launch app in its build).
         shutil.rmtree(app/'build')
-        for case in ('valid','wrong-zip','wrong-source','wrong-tar','extra-zip','wrong-signature','wrong-sdk','wrong-run'):
+        for case in ('valid','wrong-zip','wrong-source','wrong-tar','extra-zip','wrong-signature','wrong-sdk','wrong-host','wrong-image-version','wrong-run'):
             with self.subTest(case=case):
                 temp=self.root/('consumer-'+case);temp.mkdir()
                 orig=self.root/(case+'.zip');supplied=json.loads(json.dumps(value))
                 if case=='wrong-source':supplied['source']='c'*40
                 if case=='wrong-sdk':supplied['toolchain']['iosSimulatorSDK']='26.4'
+                if case=='wrong-host':supplied['toolchain']['hostOS']='15.8.3'
+                if case=='wrong-image-version':supplied['toolchain']['imageVersion']='foreign'
                 with zipfile.ZipFile(orig,'w') as z:
                     z.writestr(h.RECEIPT,json.dumps(supplied))
                     z.write(output/h.BUILD_LOG,h.BUILD_LOG)
@@ -224,16 +226,20 @@ class IOSLaunchHandoffTest(unittest.TestCase):
                         (evidence/'launch-handoff.json').write_text(json.dumps(wrong))
                         report['device']['launchHandoffSHA256']=h.digest(evidence/'launch-handoff.json')
                         with self.assertRaises(ValueError):h.verify(evidence,report)
+                    wrong=json.loads(saved);wrong['manifest']['toolchain']['hostOS']='15.8.3'
+                    (evidence/'launch-handoff.json').write_text(json.dumps(wrong))
+                    report['device']['launchHandoffSHA256']=h.digest(evidence/'launch-handoff.json')
+                    with self.assertRaises(ValueError):h.verify(evidence,report)
                     (evidence/'launch-handoff.json').write_bytes(saved)
                     (admitted/'Runner').chmod(0o644)
                     with self.assertRaises(ValueError):h.retain(app,evidence)
 
     def test_native_toolchain_fails_closed_for_actual_architecture_version_or_sdk(self):
         import ios_launch_handoff as h
-        correct={('uname','-m'):'x86_64',('sw_vers','-productVersion'):'15.8.3',
+        correct={('uname','-m'):'x86_64',('sw_vers','-productVersion'):'26.7.3',
                  ('xcodebuild','-version'):'Xcode 26.3\nBuild version 17C529',
                  ('xcrun','--sdk','iphonesimulator','--show-sdk-version'):'26.2'}
-        for change in ({}, {('uname','-m'):'arm64'},{('sw_vers','-productVersion'):'26.0'},
+        for change in ({}, {('uname','-m'):'arm64'},{('sw_vers','-productVersion'):'15.8.3'},
                        {('xcodebuild','-version'):'Xcode 26.3\nBuild version foreign'},
                        {('xcrun','--sdk','iphonesimulator','--show-sdk-version'):'26.3'}):
             with self.subTest(change=change),patch.dict(os.environ,RUNNER_ARCH='X64'), \
@@ -249,7 +255,7 @@ class IOSLaunchHandoffTest(unittest.TestCase):
         self.assertIn('ios_launch_baseline',flow);self.assertIn('ios_launch_candidate',flow)
         self.assertIn('needs.ios_launch_baseline.outputs.artifact_id',flow)
         self.assertIn('needs.ios_launch_candidate.outputs.artifact_digest',flow)
-        self.assertIn('runs-on: macos-15-intel',producer)
+        self.assertIn('runs-on: macos-26-intel',producer)
         self.assertIn('Build version 17C529',producer);self.assertIn('iphonesimulator --show-sdk-version',producer)
         self.assertIn('motion_review.py build-ios-launch --app capture-app',producer)
         self.assertNotIn('motion_review.py build-ios-launch --app capture-app',flow)
