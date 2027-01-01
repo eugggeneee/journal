@@ -10,6 +10,7 @@ import stat
 import sys
 from pathlib import Path
 
+import readme_fan
 from source_brand import source_logo
 from gallery_spec import FINISHES, FRAMES, MODES, POSTERS, poster_path
 
@@ -52,7 +53,7 @@ def digest(path):
 def recipe_hashes(scenes):
     tool = Path(__file__).resolve().parent
     spec = hashlib.sha256()
-    for file in [tool / 'pack.py', tool / 'source_brand.py', tool / 'gallery_spec.py', tool / 'requirements.txt', tool / 'startup-layout.txt', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
+    for file in [tool / 'pack.py', tool / 'readme_fan.py', tool / 'source_brand.py', tool / 'gallery_spec.py', tool / 'requirements.txt', tool / 'startup-layout.txt', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
                  *(FRAMES / f'iphone-{finish}.png' for finish in MODES)]:
         data = file.read_bytes()
         if file.suffix == '.py':
@@ -71,13 +72,14 @@ def names(ids):
     return sorted(SCENES + [f'home-{key}' for key in ids] + [f'welcome-{i}' for i in range(1, 5)])
 
 
-def media_names(scenes):
+def media_names(scenes, *, include_fan=True):
     kinds = ['raw', *(f'framed-{finish}' for finish in MODES)]
     return ({f'ios/{mode}/{scene}-{kind}.webp' for mode in MODES
              for scene in scenes for kind in kinds}
             | {f'frames/iphone-{finish}.png' for finish in FINISHES}
             | {poster_path(name, mode) for name in POSTERS for mode in MODES}
-            | (compact_landscape_media() if LANDSCAPE else set()))
+            | (compact_landscape_media() if LANDSCAPE else set())
+            | (readme_fan.FILES if include_fan and os.environ.get('CHANNEL') == 'stable' else set()))
 
 
 def all_devices():
@@ -117,7 +119,8 @@ def complete(root, tag, scenes, commit):
                 and manifest.get('group') == '0000' and manifest['scenes'] == scenes and set(files) == expected
                 and {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}
                 == expected | {'manifest.json', 'build.json', 'README.md'}
-                and all(digest(root / name) == files[name] for name in expected))
+                and all(digest(root / name) == files[name] for name in expected)
+                and (manifest['channel'] != 'stable' or readme_fan.validate(root, manifest, tag, commit)))
     except (OSError, KeyError, TypeError, ValueError):
         return False
 
@@ -172,7 +175,7 @@ def validate_publication(root, tag, ids, commit):
                 if rel not in expected or not stat.S_ISREG(info.st_mode):
                     return False
                 # Reject empty/inordinately large files before reading.
-                ceiling = 128 * 1024 if rel in {'manifest.json', 'build.json', 'README.md'} else 64 * 1024 * 1024
+                ceiling = 128 * 1024 if rel in {'manifest.json', 'build.json', 'README.md', readme_fan.PROVENANCE} else 64 * 1024 * 1024
                 if not 0 < info.st_size <= ceiling:
                     return False
                 actual.add(rel)
@@ -215,7 +218,7 @@ def check_legacy(root, tag, commit):
         ):
             return False
         if not all(
-            re.fullmatch(r'(?:ios/(?:light|dark)/[A-Za-z0-9_-]+[.]webp|frames/[A-Za-z0-9_-]+[.]png|mockups/[A-Za-z0-9_-]+[.]webp)', name)
+            (name == readme_fan.PROVENANCE or re.fullmatch(r'(?:ios/(?:light|dark)/[A-Za-z0-9_-]+[.]webp|frames/[A-Za-z0-9_-]+[.]png|mockups/[A-Za-z0-9_-]+[.]webp)', name))
             and isinstance(value, str) and re.fullmatch(r'[0-9a-f]{64}', value)
             for name, value in files.items()
         ):
@@ -237,7 +240,10 @@ def check_legacy(root, tag, commit):
                 if rel not in expected or not regular(path, 64 * 1024 * 1024):
                     return False
                 seen.add(rel)
-        return seen == expected and all(digest(root / name) == value for name, value in files.items())
+        fan_files = readme_fan.FILES & set(files)
+        return (seen == expected and all(digest(root / name) == value for name, value in files.items())
+                and (not fan_files or (manifest['channel'] == 'stable' and fan_files == readme_fan.FILES
+                                       and readme_fan.validate(root, manifest, tag, commit))))
     except (OSError, KeyError, TypeError, ValueError):
         return False
 
@@ -299,9 +305,11 @@ def make(source, output, app, tag, commit):
     if LANDSCAPE:
         from landscape import build_compact
         additions['landscapePoster'] = build_compact(source, output, logo, os.environ['CHANNEL'])
-    files = {key: digest(output / key) for key in sorted(media_names(scenes))}
+    files = {key: digest(output / key) for key in sorted(media_names(scenes, include_fan=False))}
     manifest = {**additions, **recipe_hashes(scenes), 'buildSHA256': record_build(output, tag, commit), 'spec': SCHEMA, 'fixture': FIXTURE, 'channel': os.environ['CHANNEL'], 'tag': tag, 'commit': commit, 'group': '0000', 'scenes': scenes,
                 'devices': {**all_devices(), 'ios': device}, 'files': files}
+    if manifest['channel'] == 'stable':
+        manifest['files'].update(readme_fan.generate(output, manifest, tag, commit))
     (output / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (output / 'README.md').write_text(readme(tag, device), encoding='utf-8')
     if not complete(output, tag, scenes, commit):
