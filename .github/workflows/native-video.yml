@@ -121,7 +121,7 @@ jobs:
             /assets/brand/
             !/design/
             !/graphify/
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.plan.outputs.plan_id }}
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
@@ -239,7 +239,7 @@ jobs:
             /assets/icons/icons.json
             /pubspec.yaml
             /pubspec.lock
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.plan.outputs.reuse_id || needs.record.outputs.artifact_id }}
           github-token: ${{ github.token }}
