@@ -118,6 +118,7 @@ def plan(channel, tag, expect, recipe, platform, theme, runner, profile="phone-p
         require(tag == portrait_video.TAG and expect == portrait_video.SOURCE,
                 'Hardened historical capture requires explicit exact beta28 tag and SHA')
         identity['capturePolicy'] = portrait_video.POLICY
+        identity['runner'] = portrait_video.RUNNER
     portrait_video.hardened(identity)
     identity['key'] = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return identity

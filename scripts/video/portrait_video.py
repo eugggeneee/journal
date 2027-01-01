@@ -12,6 +12,7 @@ import subprocess
 SOURCE = '6868ca43bcaceeb7ead88cedcacc6f906d4f836b'
 TAG = 'v1.1.1-beta.28'
 POLICY = 'beta28-android-portrait-native-v1'
+RUNNER = 'ubuntu-24.04'  # Matches the existing strict preboot host parser.
 SCENES = 289
 
 
@@ -30,6 +31,7 @@ def hardened(identity):
     require(identity.get('capturePolicy') == (POLICY if required else None), 'Wrong portrait recipe policy')
     if required:
         require(identity.get('tag') == TAG and identity.get('channel') == 'beta' and
+                identity.get('runner') == RUNNER and
                 re.fullmatch(r'[0-9a-f]{40}', identity.get('recipe','')), 'Invalid beta28 portrait identity')
     return required
 

@@ -247,7 +247,8 @@ jobs:
       always() && !cancelled() && needs.plan.result == 'success' &&
       (needs.record.result == 'success' ||
       (needs.record.result == 'skipped' && needs.plan.outputs.reuse_id != ''))
-    runs-on: ubuntu-latest
+    # Match FFmpeg availability and decoder base with the exact admitted portrait host.
+    runs-on: ${{ needs.plan.outputs.portrait_hardened == 'true' && needs.plan.outputs.runner || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

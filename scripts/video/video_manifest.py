@@ -33,7 +33,8 @@ def validate_identity(identity, key):
             re.fullmatch(r'[0-9a-f]{40}',body['recipe']) and platform in ('ios','android') and
             body['theme'] in ('light','dark') and channel in tags and re.fullmatch(tags[channel],tag) and
             isinstance(body['release_id'],int) and body['release_id']>0 and
-            body['runner'] in (('macos-15','macos-26-intel') if platform=='ios' else ('ubuntu-latest',)),
+            body['runner'] in (('macos-15','macos-26-intel') if platform=='ios' else
+                               (portrait_video.RUNNER,) if portrait_video.eligible(identity) else ('ubuntu-latest',)),
             'Malformed release identity')
     portrait_video.hardened(identity)
     assets=body['assets']

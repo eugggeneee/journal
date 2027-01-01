@@ -22,7 +22,7 @@ import native_video_test
 class PortraitRecipeTests(unittest.TestCase):
     def identity(self):
         body={'sha':portrait.SOURCE,'recipe':'b'*40,'tag':portrait.TAG,'channel':'beta',
-              'platform':'android','profile':'phone-portrait','theme':'light','runner':'ubuntu-latest',
+              'platform':'android','profile':'phone-portrait','theme':'light','runner':'ubuntu-24.04',
               'release_id':506789671,'schema':'journal-native-video-v1','capturePolicy':portrait.POLICY,
               'assets':{f'Journal-{portrait.TAG}-android.apk':'sha256:'+'1'*64,
                         f'Journal-{portrait.TAG}-ios.ipa':'sha256:'+'2'*64}}
@@ -35,7 +35,7 @@ class PortraitRecipeTests(unittest.TestCase):
 
     def test_exact_explicit_source_and_new_recipe_required(self):
         ident=self.identity();verify.validate_identity(ident,ident['key']);self.assertTrue(portrait.hardened(ident))
-        for field,value in [('capturePolicy',None),('recipe',portrait.SOURCE),('sha','a'*40),('tag','v1.1.1-beta.27'),('profile','phone-landscape'),('platform','ios')]:
+        for field,value in [('runner','ubuntu-latest'),('runner','ubuntu-26.04'),('capturePolicy',None),('recipe',portrait.SOURCE),('sha','a'*40),('tag','v1.1.1-beta.27'),('profile','phone-landscape'),('platform','ios')]:
             b=self.seal({**ident,field:value})
             with self.subTest(field=field),self.assertRaises(ValueError):verify.validate_identity(b,b['key'])
         meta={k:ident[k] for k in ('sha','tag','channel','release_id','assets')}
@@ -46,6 +46,12 @@ class PortraitRecipeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):native.plan('beta',tag,sha,'b'*40,'android','light','macos-15','phone-portrait')
             old=native.plan('beta',portrait.TAG,portrait.SOURCE,portrait.SOURCE,'android','light','macos-15','phone-portrait')
             self.assertFalse(portrait.hardened(old))
+            self.assertEqual(old['runner'],'ubuntu-latest')
+            wide=native.plan('beta',portrait.TAG,portrait.SOURCE,'b'*40,'android','dark','macos-15','phone-landscape')
+            self.assertFalse(portrait.hardened(wide));self.assertEqual(wide['runner'],'ubuntu-latest')
+            ios=native.plan('beta',portrait.TAG,portrait.SOURCE,'b'*40,'ios','light','macos-26-intel','phone-portrait')
+            self.assertFalse(portrait.hardened(ios));self.assertEqual(ios['runner'],'macos-26-intel')
+            self.assertEqual(p['runner'],'ubuntu-24.04')
 
     def test_exact_tag_fixture_and_strict_pts_unchanged(self):
         old=subprocess.check_output(['git','-C',str(ROOT),'show',portrait.SOURCE+':scripts/video/native.py'],text=True)
@@ -100,6 +106,8 @@ class PortraitRecipeTests(unittest.TestCase):
     def test_workflow_no_new_external_permissions_and_failure_namespace(self):
         w=(ROOT/'.github/workflows/native-video.yml').read_text();self.assertIn('contents: read',w);self.assertNotIn('contents: write',w);self.assertNotIn('actions: write',w)
         self.assertIn('portrait_hardened:',w);self.assertIn('android_host.sh --no-gradle-build',w)
+        self.assertIn('runs-on: ${{ needs.plan.outputs.runner }}',w)
+        self.assertIn("runs-on: ${{ needs.plan.outputs.portrait_hardened == 'true' && needs.plan.outputs.runner || 'ubuntu-latest' }}",w)
         self.assertIn('android_adb.sh start --host-diagnostics',w);self.assertIn('android_adb.sh probe',w)
         self.assertIn('journal-video-unverified-',w);self.assertIn('if: failure() && needs.plan.outputs.portrait_hardened',w)
         self.assertNotIn('--use-application-binary',w)
