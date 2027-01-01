@@ -1,0 +1,55 @@
+{
+  "schema": "journal-readme-fan-v2",
+  "channel": "stable",
+  "tag": "v1.1.0",
+  "source": "007c3efcec2b79f11f93aa5964d01253cf65dcfd",
+  "buildNumber": "64",
+  "buildSHA256": "3de187f348fe612e78d05f41fa6709f4d784a34ec9579842ed2d3225434a96f8",
+  "device": {
+    "model": "iPhone 17",
+    "environment": "iOS Simulator",
+    "os": "26.2",
+    "width": 1206,
+    "height": 2622
+  },
+  "sources": {
+    "frames/iphone-dark.png": "9a986a31800d8ca07952887f0388cc6ebfdd9d4052ce7374b2aa3794204596e3",
+    "frames/iphone-light.png": "72328d5a6e2f79efbb52a902efb59376688b8127228d39518e9f0e4c30bb4a94",
+    "ios/dark/absences-raw.webp": "06d10f7671191424b90489ad5478d4278c2f14b2e5e5faf14ec88569f3eaf947",
+    "ios/dark/grades-raw.webp": "6ad647ccfc4312e575c36f0b481c8598e546c9890bee6765245ec83458c07ac1",
+    "ios/dark/home-default-raw.webp": "bc57e970b0792ba92dc0ad376e69c3023d725b730e55d4c9d62c411b02514300",
+    "ios/dark/schedule-raw.webp": "525666638c4ea69663e3bbafbbd6385ea3c1def5ad802ef4a1d60f015f14b6bd",
+    "ios/dark/tasks-raw.webp": "240e1c14b115727913adafd712af9e007b6c8b90e9351ea61cae2a3445b688ee",
+    "ios/light/absences-raw.webp": "2e58eabd62c4d0a382bae8061494b1165dfc23338679ce02861bd1a523523946",
+    "ios/light/grades-raw.webp": "279294726c93135d569ea62b13957456672bed492b661e460f787756b212f5e2",
+    "ios/light/home-default-raw.webp": "9245a5aed5004816a04ac8c3a28a79e2e796af41cbd2dc872114dbd4e411db07",
+    "ios/light/schedule-raw.webp": "ba7acd436d03e8ff8da7cccbe1292c9fa6511a58b40b9494a9e1f1a2fb79f8c6",
+    "ios/light/tasks-raw.webp": "1e3435756e93525b5c5946c68e21f8c3d43042175facc970f2a99d6789a095df"
+  },
+  "layout": "whole-journal",
+  "scenes": [
+    "absences",
+    "tasks",
+    "schedule",
+    "grades",
+    "home-default"
+  ],
+  "themes": {
+    "light": "standard-light / white frame",
+    "dark": "standard-dark / black frame"
+  },
+  "outputSize": [
+    1440,
+    820
+  ],
+  "outputs": {
+    "mockups/journal-fan-light.webp": {
+      "sha256": "8b6bd24498540ca5f2a10234b67c36c8e2bba71fc25635b83ff1ad9ed90d64af",
+      "bytes": 181564
+    },
+    "mockups/journal-fan-dark.webp": {
+      "sha256": "f51f7eea8f7ae479c9f6a5b6d236af03a967ba46c3c0f6d941f4cc8faee88779",
+      "bytes": 169544
+    }
+  }
+}

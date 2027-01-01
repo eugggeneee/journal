@@ -493,6 +493,9 @@
     "mockups/schedule-light.webp": "74c4a41e4a94e787f5880f0ca487c9d0719bdf865f4ae1d59b39dae687b379ce",
     "mockups/schedule.webp": "ddce4c2341726b3ace98163ae569895e989ce083faa9e32194f1c3f7ff7121fc",
     "mockups/teacher-dark.webp": "1c55694491e71c8e3bb92c95142fcd1200b1aac1987c27a447698d694a179d0c",
-    "mockups/teacher.webp": "07ff9a0a2df092deee2fb72e9889b61906ca004f30ccca014660606eccb319dd"
+    "mockups/teacher.webp": "07ff9a0a2df092deee2fb72e9889b61906ca004f30ccca014660606eccb319dd",
+    "mockups/journal-fan-dark.webp": "f51f7eea8f7ae479c9f6a5b6d236af03a967ba46c3c0f6d941f4cc8faee88779",
+    "mockups/journal-fan-light.webp": "8b6bd24498540ca5f2a10234b67c36c8e2bba71fc25635b83ff1ad9ed90d64af",
+    "mockups/journal-fan-provenance.json": "38e12e22ede1c0054ef16e947b88ef435f151a35e4316f2a35f2352b9139986b"
   }
 }
