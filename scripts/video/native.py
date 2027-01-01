@@ -202,7 +202,9 @@ def wait_for_first_frame(process, log, timeout=30):
         require(process.poll() is None, 'Simulator recorder exited before first frame')
         size = os.fstat(log.fileno()).st_size
         if b'Recording started' in os.pread(log.fileno(), 65536, max(0, size - 65536)):
-            return
+            # Timestamp the observed first-frame notification itself, not
+            # process creation or an estimated sleep before native recording.
+            return time.monotonic()
         if time.monotonic() >= end:
             raise TimeoutError('No simctl first frame notification')
         time.sleep(.025)
@@ -246,12 +248,37 @@ class Chapters:
             cmd = ['adb','-s',self.device,'shell','screenrecord','--size',f'{self.size[0]}x{self.size[1]}',
                    '--bit-rate','12000000','--time-limit','180',self.remote]
         if self.platform == 'ios' and self.wait_ios:
-            with TemporaryFile() as log:
-                self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log)
-                wait_for_first_frame(self.process, log)
-            self.current['requested'] = self.current['started']
-            self.current['started'] = time.monotonic() - self.wall_zero
-            self.current['firstFrame'] = 'simctl: Recording started'
+            try:
+                # A regular temporary log file, never an unread PIPE: native
+                # recorder stderr cannot block on a full pipe during a chapter.
+                with TemporaryFile() as log:
+                    self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log)
+                    first_frame = wait_for_first_frame(self.process, log)
+                self.current['requested'] = self.current['started']
+                self.current['started'] = first_frame - self.wall_zero
+                self.current['firstFrame'] = 'simctl: Recording started'
+                require(self.current['requested'] <= self.current['started'], 'Invalid first frame clock')
+            except BaseException:
+                # Do not keep an empty or unobserved chapter after a failed
+                # first-frame handshake. Reap only the exact child we started.
+                process, self.process = self.process, None
+                self.current = None
+                if process is not None:
+                    try:
+                        if process.poll() is None:
+                            try:
+                                process.send_signal(signal.SIGINT)
+                            except ProcessLookupError:
+                                pass
+                            try:
+                                process.wait(timeout=20)
+                            except subprocess.TimeoutExpired:
+                                pass
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+                            process.wait(timeout=10)
+                raise
             print('First frame enqueued after',
                   round(self.current['started'] - self.current['requested'], 3), 's', flush=True)
         else:
@@ -322,8 +349,12 @@ class Chapters:
                 from video_orientation import normalize
                 part.update(normalize(path,self.orientation))
             part.update(probe(path,self.size,part.get('rotationDegrees',0),platform=self.platform,codec=self.codec))
-            require(all(0 <= s['wallOffsetSeconds'] <= part['durationSeconds']+1.5 for s in part['scenes']),
-                    'Scene timestamp not inside native chapter')
+            offsets = [scene['wallOffsetSeconds'] for scene in part['scenes']]
+            require(all(0 <= offset <= part['durationSeconds']+1.5 for offset in offsets),
+                    f"Scene timestamp not inside native chapter {part['file']}: "
+                    f"last={max(offsets, default=-1):.3f}s, media={part['durationSeconds']:.3f}s, "
+                    f"wall={part['ended']-part['started']:.3f}s, "
+                    f"startup={part['started']-part.get('requested', part['started']):.3f}s")
         if self.chapter_plan is not None:
             verify_chapter_plan(self.parts, self.chapter_plan, frames=True)
         return self.parts
@@ -407,7 +438,7 @@ def capture(app, out, identity):
     device_meta.update(profile=selected,orientation=spec['orientation'],nativeFramebuffer=list(native_size),
                        videoFramebuffer=list(size))
     started_utc=datetime.now(timezone.utc).isoformat()
-    writer=Chapters(expected,out,platform,device,size)
+    writer=Chapters(expected,out,platform,device,size,wait_ios=platform=='ios')
     os.environ.update(TAG=identity['tag'],SOURCE_SHA=identity['sha'],RECIPE_SHA=identity['recipe'])
     os.environ['JOURNAL_APP_DEVICE_RECEIPT']=str(out/'installed.json')
     installed={}
