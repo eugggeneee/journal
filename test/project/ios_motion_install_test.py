@@ -189,7 +189,7 @@ class IOSMotionInstall(unittest.TestCase):
         class HaltTour(RuntimeError):
             pass
         welcome=dict(pid=44,elapsedUs=1,rss=1,cacheBytes=0,frameTimingsUs=[],tabs=[])
-        for case in ('missing','duplicate','wrong','malformed','valid'):
+        for case in ('missing','duplicate','wrong','malformed','authority-timeout','valid'):
             output=self.app/('capture-'+case)
             box={}
             def bind(_address, handler):
@@ -217,6 +217,8 @@ class IOSMotionInstall(unittest.TestCase):
                     self.assertEqual(send('install-ready',{'pid':False}),500)
                 elif case=='missing':
                     self.assertEqual(send('measure/light/welcome',welcome),500)
+                elif case=='authority-timeout':
+                    self.assertEqual(send('install-ready',{'pid':44}),500)
                 else:
                     self.assertEqual(send('install-ready',{'pid':44}),204)
                     self.assertFalse((output/'installed.json').exists())
@@ -232,6 +234,12 @@ class IOSMotionInstall(unittest.TestCase):
                 if case!='valid':
                     self.assertFalse((output/'installed.json').exists())
                 raise HaltTour('host fixture stops after first callback')
+            def query(args,**kwargs):
+                if case=='authority-timeout' and args==['xcrun','simctl','get_app_container',UDID,motion.PACKAGE_ID,'app']:
+                    self.assertGreater(kwargs['timeout'],0)
+                    self.assertLessEqual(kwargs['timeout'],35)
+                    raise subprocess.TimeoutExpired(args,kwargs['timeout'])
+                return self.query(args,**kwargs)
             with self.subTest(case=case),patch.dict(motion.os.environ,
                     dict(GITHUB_ACTIONS='true',RUNNER_ENVIRONMENT='github-hosted',
                          SOURCE_SHA='test',RECIPE_SHA='test')), \
@@ -239,13 +247,21 @@ class IOSMotionInstall(unittest.TestCase):
                                  '' if 'diff' in a else '0:01' if a[0]=='ps' else 'test'), \
                     patch.object(motion,'ios_launch_build'),patch.object(record,'create_device',
                         return_value=(UDID,{})),patch.object(motion,'startup',return_value=({},None)), \
+                    patch.object(motion.ios_motion_host,'preflight'), \
+                    patch.object(motion.ios_motion_host,'capture_timeout') as diagnostic, \
                     patch.object(motion,'AppleReview',return_value=Mock(failure=None)), \
                     patch.object(motion,'HTTPServer',side_effect=bind), \
                     patch.object(motion,'dispose_ios_capture',side_effect=stop), \
-                    patch.object(evidence.subprocess,'check_output',side_effect=self.query), \
+                    patch.object(evidence.subprocess,'check_output',side_effect=query), \
                     patch.object(supervisor,'guarded_capture',side_effect=tour), \
                     self.assertRaises(HaltTour):
                 motion.capture(self.app,output,'ios',True)
+            if case=='authority-timeout':
+                diagnostic.assert_called_once()
+                self.assertEqual(diagnostic.call_args.args[:3],(output,UDID,'tour'))
+                self.assertIsInstance(diagnostic.call_args.args[3],subprocess.TimeoutExpired)
+            else:
+                diagnostic.assert_not_called()
 
     def test_group_exit_waits_for_live_members_not_zombies_or_other_groups(self):
         leader=Mock(pid=321)

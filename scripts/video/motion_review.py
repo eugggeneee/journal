@@ -17,6 +17,7 @@ from native import Chapters, capture_artwork_args, capture_clock, digest, dump, 
 
 from launch_clock import AndroidLaunch, verify_launch, READY, seconds_on_avd, clock_receipt
 from window_capture import AppleReview, verify_window, READY as WINDOW_READY, TARGET as IOS_TYPE, RUNTIME as IOS_RUNTIME
+import ios_motion_host
 
 HERE = Path(__file__).resolve().parent
 TARGET = 'integration_test/journal_screens_test.dart'
@@ -596,8 +597,8 @@ def capture(app, out, platform, changed):
             # not classify it as a pristine settings/build failure.
             if phase == 'tour':
                 tour_activity = True
+            key = self.path.removeprefix('/')
             try:
-                key = self.path.removeprefix('/')
                 size = int(self.headers.get('Content-Length', '0'))
                 require(0 < size < 1000000, 'Invalid sample length')
                 event = json.loads(self.rfile.read(size))
@@ -657,12 +658,21 @@ def capture(app, out, platform, changed):
             except Exception as error:
                 writer.failure = str(error)
                 self.send_error(500, 'Native observation failed')
+                if ios and key == 'install-ready' and ios_motion_host.authority_timeout(error,device):
+                    # Only after a failed authoritative query and its HTTP500.
+                    # No alternate installed-app witness or extended deadline.
+                    ios_motion_host.capture_timeout(out,device,'tour',error)
 
     server = HTTPServer(('127.0.0.1', 8765), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     anrs = None
     try:
+        if ios:
+            # CoreSimulator reported Booted on failed hosts where app-container
+            # queries later stalled. One public app-registry readiness check
+            # precedes all Journal installation/activity and timing.
+            ios_motion_host.preflight(out,device)
         if not ios:
             from android_anr import AnrWindow
             subprocess.run([sys.executable, HERE.parent/'acceptance/android_ready.py'],
@@ -679,6 +689,8 @@ def capture(app, out, platform, changed):
             launch_error = exc
             (out/'launch-error.txt').write_text(repr(exc))
             print('Launch gate failed:', repr(exc), flush=True)
+            if ios:
+                ios_motion_host.capture_timeout(out,device,'launch',exc)
             if ios and getattr(exc, 'journal_unconfirmed_terminate', False):
                 # The exact prior process may still be running, and the same
                 # CoreSimulator service may still be wedged. Never build or
@@ -688,6 +700,14 @@ def capture(app, out, platform, changed):
             if not ios:
                 diagnostics(adb, out)
         if ios:
+            try:
+                # The launch app may intentionally still be installed; the
+                # tour will reinstall. No launch receipt is used as authority.
+                ios_motion_host.preflight(out,device,stage='tour')
+            except Exception as readiness:
+                if launch_error is not None:
+                    raise launch_error from readiness
+                raise
             observe_install = motion_observer(device, app)
         phase = 'tour'
         command = ['flutter', 'test', '--no-pub', '-d', device, '--reporter', 'expanded',

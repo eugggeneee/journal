@@ -32,6 +32,11 @@ case "$mode" in
     [[ ! -e "$receipt" && ! -L "$receipt" ]] || fail 'Unexpected existing ADB preboot receipt'
     timeout 20s "$adb" version || fail "ADB version probe failed: $adb"
     timeout 20s "$adb" start-server || fail "ADB start-server failed: $adb"
+    if [[ "${2:-}" == --host-diagnostics ]]; then
+      # SDK and AVD are now installed; this records effective host resources
+      # immediately before launch, without affecting the stock guest.
+      python3 "$(dirname "$0")/android_preboot_host.py"
+    fi
     # This file is created only after the actual command succeeds.
     (umask 077; set -o noclobber; printf '%s\n' "$expected" > "$receipt")
     echo "Preboot ADB ready: $adb ($digest)"

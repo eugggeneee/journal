@@ -57,6 +57,24 @@ class AppleReview(Chapters):
             self.failure = repr(exc)
             raise
 
+    def scene(self, key):
+        try:
+            return super().scene(key)
+        except Exception as exc:
+            # A mid-scene exit must not become a generic failure without
+            # the recorder's actual native error. Retain only this chapter.
+            self.failure = repr(exc)
+            if self.current and re.fullmatch(r'chapter-\d+\.mp4',self.current.get('file','')):
+                log = (self.out/self.current['file']).with_suffix('.log')
+                if log.is_file() and not log.is_symlink():
+                    try:
+                        with log.open('rb') as trace:
+                            trace.seek(max(0,log.stat().st_size-4096))
+                            self.failure += '\n' + trace.read(4096).decode('utf-8',errors='replace')
+                    except OSError:
+                        pass
+            raise
+
     def _start(self, path):
         require(self.size==SIZE and self.platform=='ios','ScreenCaptureKit requires native iPhone 17')
         self.check_device()

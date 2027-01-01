@@ -18,12 +18,14 @@ on:
       - '.github/workflows/motion-review.yml'
       - 'scripts/video/motion_review*'
       - 'scripts/video/SimulatorWindow.swift'
+      - 'scripts/video/ios_motion_host.py'
       - 'scripts/video/window_capture.py'
       - 'scripts/video/launch_clock.py'
       - 'scripts/video/android_anr.py'
       - 'scripts/acceptance/android_ready.py'
       - 'scripts/acceptance/android_host.sh'
       - 'scripts/acceptance/android_adb.sh'
+      - 'scripts/acceptance/android_preboot_host.py'
       - 'scripts/video/native.py'
       - 'scripts/video/winscope.py'
 
@@ -67,8 +69,9 @@ jobs:
       matrix:
         platform: [ios, android]
         side: [baseline, candidate]
-    # Standard Intel pool for both sides. Keep default Flutter DDS.
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'ubuntu-latest' }}
+    # Controlled standard Apple Silicon pool for both iOS sides. Keep default Flutter DDS.
+    # Controlled Android host experiment: identical stock AVD, pinned standard LTS runner.
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
     # Share the Apple admission queue with widget-probes for the same PR SHA.
     # Multiple pending jobs must not replace one another. Android stays parallel.
     concurrency:
@@ -120,9 +123,10 @@ jobs:
           bash scripts/video/ensure_tools.sh
           [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
           if [[ "$PLATFORM" == ios ]]; then
-            echo "Runner ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            echo "Runner ${ImageOS:-unknown} ${ImageVersion:-unknown} $(uname -m) ${RUNNER_ARCH:-unknown}"
             bash scripts/icons/select_xcode.sh
-            test "$(uname -m)" = x86_64
+            test "$(uname -m)" = arm64
+            test "${RUNNER_ARCH:-}" = ARM64
             test "$(xcodebuild -version)" = $'Xcode 26.3\nBuild version 17C529'
             test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 26.2
             test -d "$(xcode-select -p)/Applications/Simulator.app"
@@ -155,8 +159,9 @@ jobs:
         if: matrix.platform == 'ios'
         run: |
           set -euo pipefail
-          test "$(uname -m)" = x86_64
-          xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -target x86_64-apple-macosx15.0 \
+          test "$(uname -m)" = arm64
+          test "${RUNNER_ARCH:-}" = ARM64
+          xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -target arm64-apple-macosx15.0 \
             scripts/video/SimulatorWindow.swift -o "$RUNNER_TEMP/journal-window-capture"
       - name: Записать iPhone 17
         if: matrix.platform == 'ios'
@@ -199,7 +204,7 @@ jobs:
           emulator-boot-timeout: 660
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
           disable-animations: false
-          pre-emulator-launch-script: bash scripts/acceptance/android_adb.sh start
+          pre-emulator-launch-script: bash scripts/acceptance/android_adb.sh start --host-diagnostics
           script: bash scripts/acceptance/android_adb.sh probe python3 scripts/video/motion_review.py record --app capture-app
       - name: Проверить кадры, метрики и установку
         run: python3 scripts/video/motion_review.py verify --out "$RUNNER_TEMP/motion-review"

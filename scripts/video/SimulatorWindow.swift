@@ -279,6 +279,47 @@ private final class Receiver: NSObject, SCStreamDelegate, SCStreamOutput {
         diagnostic("Saved one rejected native selected-window sample, not accepted evidence")
     }
 
+    // A failed AVAssetWriter append is never repaired or retried. Retain
+    // the exact accepted prefix and original failed sample timestamp only
+    // as diagnostics (not the success ledger or a reconstructed movie).
+    func saveWriterRejection(_ pts: CMTime, _ source: CVPixelBuffer, _ destination: CVPixelBuffer) {
+        func errorDetails(_ error: Error, _ depth: Int) -> [String:Any] {
+            let native = error as NSError
+            var details: [String:Any] = ["domain":native.domain,"code":native.code,
+                                         "description":native.localizedDescription]
+            if let reason = native.localizedFailureReason { details["reason"] = reason }
+            if depth < 3, let underlying = native.userInfo[NSUnderlyingErrorKey] as? Error {
+                details["underlying"] = errorDetails(underlying,depth+1)
+            }
+            return details
+        }
+        var details = receipt
+        let status = writer.status.rawValue
+        let error = writer.error
+        var failure: [String:Any] = ["diagnosticOnly":true,"stage":"pixel-buffer-append",
+                              "acceptedSourceTicks":ticks,"rejectedSourcePTS":pts.value,
+                              "rejectedTimeScale":pts.timescale,"rejectedEpoch":pts.epoch,
+                              "writerStatus":status,"inputReadyAfterReject":input.isReadyForMoreMediaData,
+                              "inputMediaTimeScale":input.mediaTimeScale,"movieTimeScale":writer.movieTimeScale,
+                              "sourceSize":[CVPixelBufferGetWidth(source),CVPixelBufferGetHeight(source)],
+                              "sourceRowBytes":CVPixelBufferGetBytesPerRow(source),
+                              "sourcePixelFormat":CVPixelBufferGetPixelFormatType(source),
+                              "encodedInputSize":[CVPixelBufferGetWidth(destination),CVPixelBufferGetHeight(destination)],
+                              "encodedInputRowBytes":CVPixelBufferGetBytesPerRow(destination),
+                              "encodedInputPixelFormat":CVPixelBufferGetPixelFormatType(destination)]
+        if let error = error { failure["writerError"] = errorDetails(error,0) }
+        else { failure["writerError"] = NSNull() }
+        details["failure"] = failure
+        diagnostic("Writer append rejected original PTS=\(pts.value)/\(pts.timescale) " +
+                   "accepted=\(ticks.count) writerStatus=\(status) error=\(String(describing:error))")
+        do {
+            try JSONSerialization.data(withJSONObject:details).write(
+                to:URL(fileURLWithPath:prefix+".writer-rejected.json"),options:.atomic)
+        } catch {
+            diagnostic("Could not save writer rejection diagnostics: \(error.localizedDescription)")
+        }
+    }
+
     func append(_ sample: CMSampleBuffer, _ type: SCStreamOutputType) throws {
         guard type == .screen, sample.isValid,
               let items = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary:false)
@@ -332,7 +373,10 @@ private final class Receiver: NSObject, SCStreamDelegate, SCStreamOutput {
             memcpy(dst.advanced(by:row*dstStride),pixels.advanced(by:(y+row)*stride+x*4),width*4)
         }
         CVPixelBufferUnlockBaseAddress(destination,[])
-        try check(adaptor.append(destination,withPresentationTime:pts), "Rejected original sample")
+        if !adaptor.append(destination,withPresentationTime:pts) {
+            saveWriterRejection(pts,source,destination)
+            fail("Rejected original sample")
+        }
         ticks.append(pts.value)
         if ticks.count == 1 {
             receipt["origin"] = [x,y]

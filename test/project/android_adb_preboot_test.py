@@ -61,6 +61,24 @@ fi
         self.assertFalse(self.receipt.exists())
         self.assertNotEqual(self.invoke('probe','true').returncode,0)
 
+    def test_diagnostic_hook_failure_cannot_admit_native_motion(self):
+        bindir=self.root/'bin'; bindir.mkdir()
+        python=bindir/'python3'
+        python.write_text('#!/bin/bash\n[[ "$1" == */android_preboot_host.py ]] || exit 99\n'
+                          'echo host-diagnostic >> "$TRACE"\n'
+                          'test "$FAIL_HOST" != true\n')
+        python.chmod(0o700)
+        env={'PATH':str(bindir)+':/usr/bin:/bin'}
+        self.assertEqual(self.invoke('reset').returncode,0)
+        result=self.invoke('start','--host-diagnostics',FAIL_HOST='true',**env)
+        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(self.trace.read_text(),'version\nstart-server\nhost-diagnostic\n')
+        self.assertFalse(self.receipt.exists())
+        self.assertNotEqual(self.invoke('probe','true').returncode,0)
+        self.assertEqual(self.invoke('start','--host-diagnostics',FAIL_HOST='false',**env).returncode,0)
+        self.assertTrue(self.receipt.exists())
+        self.assertEqual(self.invoke('probe','true').returncode,0)
+
     def test_missing_sdk_or_unusable_adb_or_start_failure_is_terminal(self):
         self.assertEqual(self.invoke('reset').returncode,0)
         self.adb.chmod(0o600)

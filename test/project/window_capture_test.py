@@ -1,5 +1,6 @@
 """Host-only adversarial inputs. No sample here is a native capture."""
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -113,6 +114,36 @@ class WindowCaptureTest(unittest.TestCase):
             window.verify_ticks(ready, ready|dict(ticks=[0,471,471,501]),
                 [dict(pts=x,best_effort_timestamp=x) for x in (0,471,472,501)],'1/600')
 
+    def test_exited_actual_recorder_retains_native_rejection_diagnostics_not_success(self):
+        with TemporaryDirectory() as directory:
+            recorder=window.AppleReview({'cold','resume'},Path(directory),'ios',UDID,window.SIZE)
+            recorder.current={'file':'chapter-001.mp4','scenes':[{'id':'cold'}],'started':0}
+            recorder.seen={'cold'}
+            log=Path(directory)/'chapter-001.log'
+            with log.open('wb') as trace:
+                process=subprocess.Popen(
+                    [sys.executable,'-c','import sys;print("Rejected original sample: actual writer error");sys.exit(1)'],
+                    stdout=trace,stderr=subprocess.STDOUT)
+                self.assertEqual(process.wait(timeout=5),1)
+            recorder.process=process
+            with self.assertRaisesRegex(ValueError,'Native recorder exited during scene'):
+                recorder.scene('resume')
+            self.assertIn('actual writer error',recorder.failure)
+            self.assertFalse(recorder.parts)
+            self.assertEqual(recorder.seen,{'cold'})
+            self.assertFalse((Path(directory)/'chapter-001.mp4.pts.json').exists())
+
+    def test_writer_rejection_receipt_is_diagnostic_only_and_retains_original_ticks(self):
+        code=(ROOT/'scripts/video/SimulatorWindow.swift').read_text()
+        detail=code.split('func saveWriterRejection',1)[1].split('func append(',1)[0]
+        for required in ('"diagnosticOnly":true','"acceptedSourceTicks":ticks','"rejectedSourcePTS":pts.value',
+                         '"rejectedTimeScale":pts.timescale','writer.status.rawValue','writer.error',
+                         'NSUnderlyingErrorKey','prefix+".writer-rejected.json"'):
+            self.assertIn(required,detail)
+        self.assertIn('if !adaptor.append(destination,withPresentationTime:pts)',code)
+        self.assertLess(code.index('saveWriterRejection(pts,source,destination)'),code.index('ticks.append(pts.value)'))
+        self.assertIn('fail("Rejected original sample")',code)
+
     def test_error_never_yields_a_finished_part(self):
         with TemporaryDirectory() as directory:
             for returncode in (0,1):
@@ -155,9 +186,13 @@ class WindowCaptureTest(unittest.TestCase):
             self.assertNotIn('cancel-in-progress: true',job)
             self.assertNotIn('-large',job)
             self.assertNotIn('-xlarge',job)
-        self.assertIn("matrix.platform == 'ios' && 'macos-26-intel' || 'ubuntu-latest'",motion)
+        # Both sides use the same standard Apple Silicon experiment;
+        # don't mix Intel/ARM measurements or change the native SDK gate.
+        self.assertIn("matrix.platform == 'ios' && 'macos-26' || 'ubuntu-24.04'",motion)
         self.assertIn('Build version 17C529',motion)
-        self.assertIn('-target x86_64-apple-macosx15.0',motion)
-        self.assertIn('test "$(uname -m)" = x86_64',motion)
+        self.assertIn('-target arm64-apple-macosx15.0',motion)
+        self.assertEqual(motion.count('test "$(uname -m)" = arm64'),2)
+        self.assertEqual(motion.count('test "${RUNNER_ARCH:-}" = ARM64'),2)
+        self.assertNotIn('macos-26-intel',motion)
         self.assertNotIn('--no-dds', motion)
         self.assertIn('iphonesimulator --show-sdk-version',motion)
