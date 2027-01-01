@@ -69,8 +69,10 @@ env:
 jobs:
   plan:
     if: >-
-      (github.event_name == 'pull_request' && (github.event.action != 'labeled' ||
-      (startsWith(github.event.label.name, 'app-screens:') && github.event.pull_request.head.repo.full_name == github.repository))) ||
+      (github.event_name == 'pull_request' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner && github.event.pull_request.user.login == github.repository_owner &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action != 'labeled' || startsWith(github.event.label.name, 'app-screens:'))) ||
       github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease)
     runs-on: ubuntu-latest
     permissions:
@@ -118,7 +120,10 @@ jobs:
                 if length > 1 then error("Choose a single app-screens tag") else .[0] // "" end
               else "" end' "$GITHUB_EVENT_PATH")
             REQUESTED_TAG="${QA_LABEL#app-screens:}"
-            if [[ -z "$REQUESTED_TAG" ]]; then echo "quick=true" >> "$GITHUB_OUTPUT"; fi
+            if [[ -z "$REQUESTED_TAG" ]]; then
+              python3 scripts/screenshots/app_pr_smoke.py --recipe "$(git rev-parse HEAD)" --ios-runner "$IOS_RUNNER"
+              exit 0
+            fi
           fi
           if [[ "$CANDIDATE_QA" == true ]]; then
             [[ "$REQUESTED_PENPOT" == false ]] || { echo 'Candidate QA cannot prepare published Penpot assets' >&2; exit 1; }
@@ -144,10 +149,16 @@ jobs:
           set -euo pipefail
           tag="$TAG"
           if [[ "$CANDIDATE" == true ]]; then
-            [[ "$SOURCE_SHA" == "$RECIPE_SHA" && "$SOURCE_SHA" == "$GITHUB_SHA" && "$SMOKE" != true ]]
+            [[ "$SOURCE_SHA" == "$RECIPE_SHA" && "$SOURCE_SHA" == "$GITHUB_SHA" ]]
             source_ref="$SOURCE_SHA"
             layout=$(git show "$SOURCE_SHA:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
-            echo 'Candidate QA only (no published tag, gallery or installer proof).' >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$SMOKE" == true ]]; then
+              [[ "$GITHUB_EVENT_NAME" == pull_request ]]
+              echo 'PR smoke only: one native screen per platform, exact integration commit; no published tag, gallery or installer proof.' >> "$GITHUB_STEP_SUMMARY"
+            else
+              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+              echo 'Candidate QA only (no published tag, gallery or installer proof).' >> "$GITHUB_STEP_SUMMARY"
+            fi
           else
             [[ "$CANDIDATE" == false ]]
             git fetch --filter=blob:none --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
@@ -176,6 +187,9 @@ jobs:
             ready=$(python3 scripts/screenshots/app_archive.py ready "$PWD")
           fi
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          if [[ "$CANDIDATE" == false && "$RECIPE_SHA" != "$GITHUB_SHA" && "$GITHUB_EVENT_NAME" != release ]]; then
+            echo 'Historical native artifact check using the exact published source recipe; no owner publication.' >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "Тег: $TAG. Код: $SOURCE_SHA. Рецепт: $RECIPE_SHA. Готовый архив: $ready." >> "$GITHUB_STEP_SUMMARY"
   capture:
     needs: plan
@@ -309,6 +323,7 @@ jobs:
       recipe_sha: ${{ needs.plan.outputs.recipe }}
       release_key: ${{ needs.plan.outputs.key }}
       profile: ${{ needs.plan.outputs.smoke == 'true' && 'smoke' || 'full' }}
+      published_stock_control: ${{ needs.plan.outputs.candidate == 'false' && needs.plan.outputs.smoke == 'true' }}
       wide: ${{ needs.plan.outputs.landscape == 'true' }}
       resume_run: ${{ inputs.resume_run || '' }}
   assemble:
