@@ -10,12 +10,68 @@ import subprocess
 import tempfile
 
 
-def sdk_tool(name):
-    root = Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ['ANDROID_HOME'])
-    path = root / 'build-tools/37.0.0' / name
-    if not path.is_file():
-        raise RuntimeError(f'Missing pinned Android build tool: {name}')
+BUILD_TOOLS = '37.0.0'
+
+
+def sdk_root():
+    declared = [Path(os.environ[key]) for key in ('ANDROID_SDK_ROOT','ANDROID_HOME') if os.environ.get(key)]
+    if not declared or any(not p.is_absolute() for p in declared):
+        raise RuntimeError('Missing absolute Android SDK root')
+    roots = {p.resolve() for p in declared}
+    if len(roots) != 1 or not next(iter(roots)).is_dir():
+        raise RuntimeError('Missing or conflicting Android SDK roots')
+    return next(iter(roots))
+
+
+def executable(path):
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def sdk_tool(name, root=None):
+    path = (root if root is not None else sdk_root()) / 'build-tools' / BUILD_TOOLS / name
+    if not executable(path):
+        raise RuntimeError(f'Missing executable pinned Android build tool: {name}')
     return path
+
+
+def sdkmanager(root):
+    # The hosted emulator action adds this to PATH later in the job. At the
+    # pre-build step the SDK is installed, but sdkmanager need not be on PATH.
+    tools = root / 'cmdline-tools'
+    latest = tools / 'latest/bin/sdkmanager'
+    if executable(latest):
+        return latest
+    installed = [p for p in tools.glob('*/bin/sdkmanager')
+                 if re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,2}', p.parent.parent.name) and executable(p)]
+    if len(installed) != 1:
+        raise RuntimeError('Missing or ambiguous installed Android command-line tools')
+    return installed[0]
+
+
+def verify_build_tools(root):
+    directory = root / 'build-tools' / BUILD_TOOLS
+    properties = (directory / 'source.properties').read_text()
+    if re.findall(r'^Pkg\.Revision\s*=\s*([^\s]+)\s*$', properties, re.M) != [BUILD_TOOLS]:
+        raise ValueError('Android build-tools revision does not match the pinned SDK package')
+    # Tool versions are their own semantic versions, not the SDK package
+    # revision (in 37.0.0 aapt reports v0.2-15087165; apksigner reports 0.9).
+    if not re.fullmatch(r'Android Asset Packaging Tool, v[0-9]+(?:\.[0-9]+)+(?:-[0-9]+)?',
+                        output(sdk_tool('aapt',root),'version').strip()):
+        raise ValueError('Invalid aapt version output')
+    if not re.fullmatch(r'[0-9]+(?:\.[0-9]+)+', output(sdk_tool('apksigner',root),'version').strip()):
+        raise ValueError('Invalid apksigner version output')
+
+
+def ensure_build_tools():
+    root = sdk_root()
+    try:
+        verify_build_tools(root)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        manager = sdkmanager(root)
+        subprocess.run([str(manager),'--sdk_root='+str(root),'--install','build-tools;'+BUILD_TOOLS],
+                       check=True,timeout=300)
+        verify_build_tools(root)
+    print('Verified Android build-tools '+BUILD_TOOLS)
 
 
 def output(*args):

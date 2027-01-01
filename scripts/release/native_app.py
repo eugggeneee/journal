@@ -47,7 +47,7 @@ def nonce():
 def prepare(device):
     system = PROFILES[device]
     if system == 'android':
-        run('sdkmanager','--install','build-tools;37.0.0',timeout=300)
+        native_android.ensure_build_tools()
     for stage, root in stages(device):
         if stage == 'baseline' and run('git','rev-parse','HEAD',cwd=root) != BASE:
             raise RuntimeError('Unexpected migration baseline')

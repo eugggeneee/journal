@@ -42,6 +42,62 @@ class NativeApp(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gate.validate(dict(item,androidEligibility=dict(legacy,sdk=37),trackingPosted=False),'clean','pixel_tablet')
 
+    def test_android_sdk_tool_discovery_without_path(self):
+        from scripts.release import native_android as sdk
+        def write_tool(path, body):
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text('#!/bin/sh\n'+body+'\n'); path.chmod(0o755)
+            return path
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'ANDROID_HOME':'','ANDROID_SDK_ROOT':''}):
+            root=Path(folder).resolve()
+            with self.assertRaises(RuntimeError): sdk.sdk_root()
+            with patch.dict(os.environ, ANDROID_HOME=str(root), ANDROID_SDK_ROOT=str(root)):
+                self.assertEqual(sdk.sdk_root(),root)
+                with self.assertRaises(RuntimeError): sdk.ensure_build_tools()
+                first=write_tool(root/'cmdline-tools/19.0/bin/sdkmanager','exit 1')
+                self.assertEqual(sdk.sdkmanager(root),first)
+                second=write_tool(root/'cmdline-tools/20.0/bin/sdkmanager','exit 1')
+                with self.assertRaises(RuntimeError): sdk.sdkmanager(root)
+                latest=write_tool(root/'cmdline-tools/latest/bin/sdkmanager','exit 1')
+                self.assertEqual(sdk.sdkmanager(root),latest)
+                latest.chmod(0o644)
+                with self.assertRaises(RuntimeError): sdk.sdkmanager(root)
+                second.chmod(0o644)
+                self.assertEqual(sdk.sdkmanager(root),first)
+            other=root/'other'; other.mkdir()
+            with patch.dict(os.environ, ANDROID_HOME=str(root), ANDROID_SDK_ROOT=str(other)):
+                with self.assertRaises(RuntimeError): sdk.sdk_root()
+
+    def test_verified_build_tools_skip_and_install_real_sdk_root(self):
+        from scripts.release import native_android as sdk
+        def write_tool(path, body):
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text('#!/bin/sh\n'+body+'\n'); path.chmod(0o755)
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'ANDROID_HOME':folder,'ANDROID_SDK_ROOT':''}):
+            root=Path(folder).resolve(); tools=root/'build-tools/37.0.0'
+            tools.mkdir(parents=True)
+            (tools/'source.properties').write_text('Pkg.UserSrc=false\nPkg.Revision=37.0.0\n')
+            write_tool(tools/'aapt',"printf '%s\\n' 'Android Asset Packaging Tool, v0.2-15087165'")
+            write_tool(tools/'apksigner',"printf '%s\\n' '0.9'")
+            # No sdkmanager exists and PATH is irrelevant; skip only if both
+            # installed tools actually run and package metadata is exact.
+            sdk.ensure_build_tools()
+            (tools/'source.properties').write_text('Pkg.Revision=36.0.0\n')
+            with self.assertRaises(RuntimeError): sdk.ensure_build_tools()
+            manager=root/'cmdline-tools/latest/bin/sdkmanager'; stamp=root/'installed'
+            write_tool(manager,f"test \"$1\" = {shlex.quote('--sdk_root='+str(root))} || exit 1\n"
+                       "test \"$2\" = --install || exit 1\n"
+                       "test \"$3\" = 'build-tools;37.0.0' || exit 1\n"
+                       f"printf 'Pkg.Revision=37.0.0\\n' > {shlex.quote(str(tools/'source.properties'))}\n"
+                       f"printf installed > {shlex.quote(str(stamp))}")
+            sdk.ensure_build_tools(); self.assertEqual(stamp.read_text(),'installed')
+            # An installer exiting zero despite missing/nonexecutable tools
+            # does not get to manufacture a successful verification.
+            (tools/'apksigner').chmod(0o644)
+            with self.assertRaises(RuntimeError): sdk.ensure_build_tools()
+            write_tool(tools/'apksigner','printf bogus')
+            with self.assertRaises(ValueError): sdk.ensure_build_tools()
+
     def test_exact_single_verified_test_signer_and_scheme(self):
         from scripts.release.native_android import signed_fingerprint
         cert='a'*64
