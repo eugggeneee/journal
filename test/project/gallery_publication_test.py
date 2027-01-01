@@ -76,6 +76,51 @@ class GalleryPublicationTest(unittest.TestCase):
         self.assertFalse(self.valid())
 
 
+    def test_new_stable_pack_requires_both_fans_and_bound_provenance(self):
+        import readme_fan as fan
+        self.tag = 'v9.9.9'
+        manifest = json.loads((self.root / 'manifest.json').read_text())
+        self.put_json('build.json', {'version': self.tag[1:], 'buildNumber': '1',
+                                    'commit': self.commit, 'rebuiltAt': '2026-01-01T00:00:00+00:00'})
+        manifest.update(channel='stable', tag=self.tag, buildSHA256=digest(self.root / 'build.json'))
+        self.put_json('manifest.json', manifest)
+        (self.root / 'README.md').write_text(readme(self.tag, manifest['devices']['ios']), encoding='utf-8')
+        with patch.dict(os.environ, {'CHANNEL': 'stable'}):
+            # Existing historical packs remain readable but a new publication
+            # without both fans must fail before advancing the stable pointer.
+            self.assertTrue(check_legacy(self.root, self.tag, self.commit))
+            self.assertFalse(self.valid())
+            proof = fan.binding(self.root, manifest, self.tag, self.commit)
+            proof['outputs'] = {}
+            for rel in sorted(fan.OUTPUTS):
+                data = ('renderer-verified fixture ' + rel).encode()
+                (self.root / rel).write_bytes(data)
+                sha = manifest['files'][rel] = digest(self.root / rel)
+                proof['outputs'][rel] = {'sha256': sha, 'bytes': len(data)}
+            self.put_json(fan.PROVENANCE, proof)
+            manifest['files'][fan.PROVENANCE] = digest(self.root / fan.PROVENANCE)
+            self.put_json('manifest.json', manifest)
+            self.assertTrue(self.valid())
+            self.assertTrue(check_legacy(self.root, self.tag, self.commit))
+            # Rehashing a forged provenance alone cannot bind it to a new stable build.
+            proof['tag'] = 'v9.9.8'
+            self.put_json(fan.PROVENANCE, proof)
+            manifest['files'][fan.PROVENANCE] = digest(self.root / fan.PROVENANCE)
+            self.put_json('manifest.json', manifest)
+            self.assertFalse(self.valid())
+            self.assertFalse(check_legacy(self.root, self.tag, self.commit))
+            proof['tag'] = self.tag
+            self.put_json(fan.PROVENANCE, proof)
+            manifest['files'][fan.PROVENANCE] = digest(self.root / fan.PROVENANCE)
+            self.put_json('manifest.json', manifest)
+            self.assertTrue(self.valid())
+            rel = sorted(fan.OUTPUTS)[0]
+            (self.root / rel).unlink()
+            manifest['files'].pop(rel)
+            self.put_json('manifest.json', manifest)
+            self.assertFalse(self.valid())
+            self.assertFalse(check_legacy(self.root, self.tag, self.commit))
+
     def test_historical_pack_verifies_without_a_new_layout(self):
         manifest_path = self.root / 'manifest.json'
         manifest = json.loads(manifest_path.read_text())

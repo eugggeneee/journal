@@ -68,7 +68,7 @@ class ReleaseBadgesTest(unittest.TestCase):
         self.assertIn('src="assets/readme/stable.svg"', official)
         self.assertIn('src="assets/readme/beta.svg"', official)
         self.assertNotIn('  <br>', official)
-        self.assertEqual({p.name for p in (ROOT / 'assets/readme').iterdir()}, {'stable.svg', 'beta.svg', 'ios-icon.png', 'ios-icon-dark.png', 'ios-icon-provenance.json', 'journal-fan-light.webp', 'journal-fan-dark.webp', 'journal-fan-provenance.json'})
+        self.assertEqual({p.name for p in (ROOT / 'assets/readme').iterdir()}, {'stable.svg', 'beta.svg', 'ios-icon.png', 'ios-icon-dark.png', 'ios-icon-provenance.json'})
 
     def test_long_tags_keep_every_character_and_fit(self):
         for channel, base, tail in [
