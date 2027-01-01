@@ -31,6 +31,7 @@ Future<void> showMarkSheet(
     edit: edit,
     customEntry: customEntry,
   ),
+  allowDragDismiss: false,
 );
 
 IconData markIcon(String label) =>

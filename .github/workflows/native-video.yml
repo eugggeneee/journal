@@ -143,7 +143,7 @@ jobs:
       - name: Подготовить точные исходники и тестовый fixture
         run: |
           set -euo pipefail
-          command -v ffprobe && command -v ffmpeg
+          bash scripts/video/ensure_tools.sh
           [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
           if [[ "$PLATFORM" == ios ]]; then bash scripts/icons/select_xcode.sh; fi
           cd capture-app

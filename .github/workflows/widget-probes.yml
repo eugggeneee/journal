@@ -26,12 +26,22 @@ jobs:
     name: apple (${{ matrix.device }})
     strategy:
       fail-fast: false
+      # Avoid simultaneous requests to the hosted Xcode 27 pool. Both
+      # devices must still produce independent, full render receipts.
+      max-parallel: 1
       matrix:
         device: [iPhone, iPad]
+    # Preserve both individual release receipts. Admit only one Apple job
+    # at a time across this workflow and the two motion-review comparisons.
+    concurrency:
+      group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-serial
+      queue: max
     runs-on: xcode-27
     timeout-minutes: 75
     env:
       DEVICE: ${{ matrix.device }}
+      JOURNAL_WIDGET_SIMULATOR_UI: '1'
+      JOURNAL_IPAD_SESSION: ${{ matrix.device == 'iPad' && '1' || '0' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -44,6 +54,7 @@ jobs:
         timeout-minutes: 3
         run: |
           python3 -m pip install pillow==11.3.0
+          echo "Runner ${ImageOS:-unknown} ${ImageVersion:-unknown}"
           JOURNAL_XCODE_MAJOR=27 bash scripts/icons/select_xcode.sh
       - name: Compile signed production SwiftUI probe
         timeout-minutes: 7
@@ -52,10 +63,10 @@ jobs:
         timeout-minutes: 15
         run: bash scripts/acceptance/apple.sh truth "$DEVICE"
       - name: Boot and install on one bounded simulator
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: bash scripts/acceptance/apple.sh boot "$DEVICE"
       - name: Render and verify seven real medium widgets first
-        # 40s container + 210s launch + 150s watch, plus termination and verification.
+        # 40s container lookup or app handshake + 210s launch + 150s watch, plus termination and verification.
         timeout-minutes: 8
         run: bash scripts/acceptance/apple.sh showcase "$DEVICE"
       - name: Preserve verified native seven-widget showcase immediately
@@ -110,6 +121,7 @@ jobs:
         device: [pixel_6,pixel_tablet]
     env:
       JOURNAL_PROBE_DEVICE: ${{ matrix.device }}
+      JOURNAL_AVD_CORES: '3'
       JOURNAL_UPGRADE: ${{ matrix.device == 'pixel_6' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -165,14 +177,25 @@ jobs:
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Release build resources before cold boot
+        run: |
+          set -euo pipefail
+          if [[ "$JOURNAL_UPGRADE" == true ]]; then
+            bash scripts/acceptance/android_host.sh android baseline/android
+          else
+            bash scripts/acceptance/android_host.sh android
+          fi
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 36
           arch: x86_64
           target: google_apis
           profile: ${{ matrix.device }}
+          cores: 3
+          ram-size: 4096M
           disable-animations: true
-          script: bash scripts/acceptance/android.sh
+          pre-emulator-launch-script: bash scripts/acceptance/android_adb.sh start
+          script: bash scripts/acceptance/android_adb.sh probe bash scripts/acceptance/android.sh
       - name: Verify every Android matrix image and record exact source
         run: python3 scripts/acceptance/verify.py "$JOURNAL_PROBE_DEVICE"
       - name: Preserve full verified Android matrix

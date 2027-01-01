@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 
 import '../kit/animation/motion.dart';
+import '../kit/sheets/sheet_detents.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/widgets.dart';
 import '../kit/inputs/settings_tiles.dart';
@@ -13,7 +14,7 @@ import '../kit/foundation/journal_theme.dart';
 typedef ScheduleDeckOption = (String, IconData, String, VoidCallback);
 
 /// A genuine bottom sheet on all screen sizes. The framework owns dismissal,
-/// scrim, drag physics, keyboard focus and the standard sheet transition.
+/// scrim, keyboard focus and the standard sheet transition.
 ModalBottomSheetRoute<int> scheduleActionDeckRoute(
   BuildContext source,
   List<ScheduleDeckOption> options, {
@@ -34,21 +35,24 @@ ModalBottomSheetRoute<int> scheduleActionDeckRoute(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     clipBehavior: Clip.antiAlias,
-    showDragHandle: true,
+    showDragHandle: false,
+    enableDrag: false,
     sheetAnimationStyle:
         source.reduceMotion || MediaQuery.accessibleNavigationOf(source)
         ? AnimationStyle.noAnimation
         : AnimationStyle(
-            duration: Motion.ms(354),
-            reverseDuration: Motion.ms(214),
+            duration: Motion.deckIn,
+            reverseDuration: Motion.deckOut,
             curve: Motion.sheet,
             reverseCurve: Motion.sheet,
           ),
-    builder: (context) => SafeArea(
-      top: false,
-      left: false,
-      right: false,
-      child: _ScheduleActionDeck(options: options, date: date),
+    builder: (context) => JournalDetents(
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: _ScheduleActionDeck(options: options, date: date),
+      ),
     ),
   );
 }

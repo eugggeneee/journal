@@ -1,5 +1,8 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/rendering.dart'
+    show RenderSliverToBoxAdapter, SliverGeometry;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +13,79 @@ import '../kit/components/artwork_patterns.dart';
 import '../kit/foundation/journal_artwork.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/journal_depth.dart';
+
+/// The first sliver of Home. During a pull the viewport exposes a negative
+/// overlap above it. Give those pixels to the same hero, including its clip,
+/// artwork and system icon annotation. Only the leading spacer rebuilds.
+class HomeHeroSliver extends StatelessWidget {
+  const HomeHeroSliver({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget adapter(double extent) => _HeroAdapter(
+      child: _HeroPull(extent: extent, child: child),
+    );
+    // Ordinary positive scrolling changes the sliver constraints on every
+    // frame, but never needs a new adapter or inherited widget.
+    final resting = adapter(0);
+    return SliverLayoutBuilder(
+      builder: (_, constraints) =>
+          constraints.overlap < 0 ? adapter(-constraints.overlap) : resting,
+    );
+  }
+}
+
+class _HeroPull extends InheritedWidget {
+  const _HeroPull({required this.extent, required super.child});
+  final double extent;
+
+  static Widget spacer(BuildContext context) {
+    final pull = context.dependOnInheritedWidgetOfExactType<_HeroPull>();
+    return SizedBox(height: pull?.extent ?? 0);
+  }
+
+  @override
+  bool updateShouldNotify(_HeroPull oldWidget) => extent != oldWidget.extent;
+}
+
+class _HeroAdapter extends SliverToBoxAdapter {
+  const _HeroAdapter({required super.child});
+
+  @override
+  RenderSliverToBoxAdapter createRenderObject(BuildContext context) =>
+      _RenderHeroAdapter();
+}
+
+class _RenderHeroAdapter extends RenderSliverToBoxAdapter {
+  @override
+  void performLayout() {
+    final box = child;
+    final pull = -constraints.overlap;
+    if (box == null || pull <= 0) {
+      super.performLayout();
+      return;
+    }
+    assert(constraints.axisDirection == AxisDirection.down);
+    box.layout(constraints.asBoxConstraints(), parentUsesSize: true);
+    // The spacer follows the finger, but it does not add scroll range or
+    // move the following slivers twice. Paint begins at the physical top.
+    final extent = math.max(0.0, box.size.height - pull);
+    geometry = SliverGeometry(
+      scrollExtent: extent,
+      paintOrigin: -pull,
+      paintExtent: math.min(
+        box.size.height,
+        constraints.viewportMainAxisExtent,
+      ),
+      layoutExtent: math.min(extent, constraints.remainingPaintExtent),
+      maxPaintExtent: box.size.height,
+      cacheExtent: calculateCacheOffset(constraints, from: 0, to: extent),
+      hasVisualOverflow: true,
+    );
+    setChildParentData(box, constraints, geometry!);
+  }
+}
 
 /// Верх главной: цветная поверхность во всю ширину с закруглением снизу. Шапка (приветствие, настройки)
 /// стоит прямо на ней, поэтому экран читается как один цельный блок, а не набор карточек.
@@ -148,6 +224,7 @@ class _HeroSurfaceState extends State<HeroSurface> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          const Builder(builder: _HeroPull.spacer),
                           if (widget.header != null) ...[
                             MotionPart(child: widget.header!),
                             SizedBox(

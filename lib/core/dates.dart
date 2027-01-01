@@ -90,6 +90,12 @@ bool sameDay(DateTime a, DateTime b) =>
 String ymd(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-${two(d.day)}';
 
+/// Civil dates accepted by .journal and exposed by the schedule's day/week views.
+const _firstJournalYear = 1;
+const _lastJournalYear = 9999;
+final firstJournalDay = DateTime(_firstJournalYear);
+final lastJournalDay = DateTime(_lastJournalYear, 12, 31);
+
 DateTime? parseYmd(String s) {
   final p = s.split('-');
   if (p.length != 3) return null;
@@ -99,8 +105,8 @@ DateTime? parseYmd(String s) {
   if (y == null ||
       m == null ||
       d == null ||
-      y < 1 ||
-      y > 9999 ||
+      y < _firstJournalYear ||
+      y > _lastJournalYear ||
       m < 1 ||
       m > 12 ||
       d < 1 ||
@@ -194,8 +200,8 @@ String absencesText(int n) =>
     '$n ${plural(n, 'пропуск', 'пропуска', 'пропусков')}';
 
 /// «Сегодня» / «Завтра» / «Вчера» / день недели.
-String relativeDay(DateTime d) {
-  final diff = dayDiff(d, today());
+String relativeDay(DateTime d, {DateTime? relativeTo}) {
+  final diff = dayDiff(d, relativeTo ?? today());
   if (diff == 0) return 'Сегодня';
   if (diff == 1) return 'Завтра';
   if (diff == -1) return 'Вчера';

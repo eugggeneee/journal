@@ -551,11 +551,28 @@ class Task {
     'ok': done,
   };
 
-  static Task? tryFromJson(Object? raw) {
+  static Task? tryFromJson(Object? raw) => _parse(raw, parseYmd);
+
+  /// Dates commonly repeat across assignments. Limit reuse to this read:
+  /// a later import or a time-zone change must get fresh local dates.
+  static Task? Function(Object?) batchDecoder() {
+    final dates = <String, DateTime?>{};
+    DateTime? day(String value) {
+      if (value.isEmpty) return null;
+      if (dates.length >= 512) return dates[value] ?? parseYmd(value);
+      return dates.putIfAbsent(value, () => parseYmd(value));
+    }
+
+    return (raw) => _parse(raw, day);
+  }
+
+  static Task? _parse(Object? raw, DateTime? Function(String) day) {
     try {
-      final j = Map<String, dynamic>.from(raw as Map);
+      final j = raw is Map<String, dynamic>
+          ? raw
+          : Map<String, dynamic>.from(raw as Map);
       final text = _str(j['t']).trim();
-      final due = parseYmd(_str(j['due']));
+      final due = day(_str(j['due']));
       if (text.isEmpty || due == null) return null;
       final l = _int(j['l'], 0);
       return Task(
@@ -563,7 +580,7 @@ class Task {
         text: text,
         due: due,
         subject: _str(j['s']),
-        date: parseYmd(_str(j['d'])),
+        date: day(_str(j['d'])),
         lesson: l < 0 ? 0 : l,
         homework: j['hw'] is bool ? j['hw'] as bool : true,
         done: j['ok'] is bool ? j['ok'] as bool : false,

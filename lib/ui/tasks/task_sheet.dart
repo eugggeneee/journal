@@ -37,6 +37,7 @@ Future<void> showTaskSheet(
       subject: subject ?? slot?.subject,
       homework: homework,
     ),
+    allowDragDismiss: false,
   );
 }
 

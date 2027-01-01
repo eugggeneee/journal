@@ -1,5 +1,6 @@
 """Supervisor-only fixtures: these temp files are never counted as native UI output."""
 import importlib.util
+from itertools import product
 import json
 import os
 import shutil
@@ -7,12 +8,47 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
+from uuid import uuid4
 
 ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('apple_job',ROOT/'scripts/acceptance/apple_job.py')
 job=importlib.util.module_from_spec(spec);spec.loader.exec_module(job)
 
 class AppleProbeProgress(unittest.TestCase):
+    def test_only_current_ipad_process_can_supply_the_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            device, session = str(uuid4()).upper(), str(uuid4())
+            data = Path(tmp).resolve()/device/'data'
+            apps = data/'Containers/Data/Application'
+            docs = apps/str(uuid4())/'Documents'
+            docs.mkdir(parents=True)
+            inventory = {'devices':{'com.apple.CoreSimulator.SimRuntime.iOS-27-0':[
+                dict(udid=device, name='iPad (A16)', isAvailable=True, dataPath=str(data))]}}
+            def resolve(result='org.journalqa.widgets.v2: 321'):
+                return job.session_container(inventory, device, session, result, deadline=0)
+            (docs/('journal-'+str(uuid4()))).write_text('321')
+            with self.assertRaises(TimeoutError):
+                resolve()
+            marker = docs/('journal-'+session)
+            marker.write_text('321')
+            self.assertEqual(resolve(), docs.parent)
+            for invalid in ('org.journalqa.widgets.v2: 322','other: 321',''):
+                with self.assertRaises(ValueError):
+                    resolve(invalid)
+            second = apps/str(uuid4())/'Documents'
+            second.mkdir(parents=True)
+            (second/marker.name).write_text('321')
+            with self.assertRaises(ValueError):
+                resolve()
+            marker.unlink()
+            (second/marker.name).unlink()
+            marker.symlink_to(__file__)
+            with self.assertRaises(ValueError):
+                resolve()
+            with self.assertRaises(ValueError):
+                job.session_container(inventory, str(uuid4()), session, 'org.journalqa.widgets.v2: 321', 0)
+
     def test_partial_survives_failure_and_no_pass_is_fabricated(self):
         with tempfile.TemporaryDirectory() as td:
             a,b=Path(td)/'sim',Path(td)/'out';a.mkdir()
@@ -35,9 +71,28 @@ class AppleProbeProgress(unittest.TestCase):
         self.assertEqual(job.bounded(2,[sys.executable,'-c','pass']),0)
         self.assertEqual(job.bounded(1,[sys.executable,'-c','import time;time.sleep(20)']),124)
 
+    def test_denied_or_slow_cleanup_never_blocks_the_diagnostic_path(self):
+        for denied in (False, True):
+            with self.subTest(denied=denied):
+                process = Mock(pid=246, name='isolated command')
+                process.wait.side_effect = subprocess.TimeoutExpired('xcrun', 1)
+                process.poll.return_value = None
+                with patch.object(job.subprocess, 'Popen', return_value=process) as launch, \
+                        patch.object(job.os, 'killpg') as send:
+                    if denied:
+                        send.side_effect = [None, PermissionError('denied')]
+                    self.assertEqual(job.bounded(1, ['xcrun','simctl']), 124)
+                self.assertTrue(launch.call_args.kwargs['start_new_session'])
+                for channel in ('stdout','stderr'):
+                    self.assertTrue(launch.call_args.kwargs[channel].closed)
+                self.assertEqual([c.args for c in send.call_args_list],
+                                 [(246, job.signal.SIGTERM), (246, job.signal.SIGKILL)])
+                budgets = [c.kwargs['timeout'] for c in process.wait.call_args_list]
+                self.assertEqual(budgets, [1,4] if denied else [1,4,1])
+
     def test_boot_uses_selected_device_metadata_without_extra_simctl_queries(self):
-        for fail_install in (False,True):
-            with self.subTest(fail_install=fail_install), tempfile.TemporaryDirectory() as td:
+        for fail_install, ui in product((False,True), ('disabled','missing','selector-failed','open-failed','opened')):
+            with self.subTest(fail_install=fail_install, ui=ui), tempfile.TemporaryDirectory() as td:
                 root=Path(td);bin_dir=root/'bin';bin_dir.mkdir()
                 scripts=root/'scripts/acceptance';scripts.mkdir(parents=True)
                 shutil.copyfile(ROOT/'scripts/acceptance/apple_job.py',scripts/'apple_job.py')
@@ -62,12 +117,30 @@ class AppleProbeProgress(unittest.TestCase):
                     f'if a[:2]==["simctl","install"] and a[2]=={udid!r}:sys.exit({7 if fail_install else 0})\n'
                     'sys.exit(96)\n'
                 )
-                for name in ('git','xcrun'):(bin_dir/name).chmod(0o755)
+                developer = root/'Xcode 27.app/Contents/Developer'
+                app = developer/'Applications/Simulator.app'
+                if ui in ('opened', 'open-failed'):
+                    app.mkdir(parents=True)
+                (bin_dir/'xcode-select').write_text(
+                    '#!/usr/bin/env python3\n'
+                    'from pathlib import Path\n'
+                    'import sys\n'
+                    "Path('selector-called').write_text('yes')\n"
+                    f'print({str(developer)!r});sys.exit({7 if ui == "selector-failed" else 0})\n')
+                (bin_dir/'open').write_text(
+                    '#!/usr/bin/env python3\n'
+                    'import json,sys\n'
+                    'from pathlib import Path\n'
+                    "Path('open-called').write_text(json.dumps(sys.argv[1:]))\n"
+                    f'sys.exit(0 if Path(sys.argv[2]).is_dir() and {ui == "opened"!r} else 1)\n')
+                for name in ('git','xcrun','xcode-select','open'):(bin_dir/name).chmod(0o755)
                 # The unit stub never opens a simulator. It rejects every extra
                 # query so the proven optional metadata timeout cannot recur.
                 diag=root/'diagnostics/iPhone';diag.mkdir(parents=True)
                 (diag/'build.txt').write_text('SDK: 27.1\nDevice: iPhone\nSHA: unit-source\n')
-                env={**os.environ,'PATH':str(bin_dir)+os.pathsep+os.environ['PATH'],'RUNNER_TEMP':str(root/'runner')}
+                env={**os.environ,'PATH':str(bin_dir)+os.pathsep+os.environ['PATH'],'RUNNER_TEMP':str(root/'runner'),
+                     'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted',
+                     'JOURNAL_WIDGET_SIMULATOR_UI':'0' if ui=='disabled' else '1'}
                 result=subprocess.run(['bash',str(ROOT/'scripts/acceptance/apple.sh'),'boot','iPhone'],cwd=root,env=env,
                     capture_output=True,text=True,timeout=12)
                 self.assertEqual(result.returncode,7 if fail_install else 0,result.stdout+result.stderr)
@@ -79,6 +152,15 @@ class AppleProbeProgress(unittest.TestCase):
                 for fact in ('SDK: 27.1','Selected simulator: iPhone 18 Pro',f'UDID: {udid}',runtime):
                     self.assertIn(fact,metadata)
                 self.assertEqual('Probe installation: success' in metadata,not fail_install)
+                self.assertEqual((root/'selector-called').exists(), ui != 'disabled')
+                self.assertEqual((root/'open-called').exists(), ui in ('opened','open-failed'))
+                if ui in ('opened', 'open-failed'):
+                    self.assertEqual(json.loads((root/'open-called').read_text()),
+                                     ['-a',str(app),'--args','-CurrentDeviceUDID',udid])
+                if ui == 'opened':
+                    self.assertIn('Simulator UI requested', metadata)
+                elif ui != 'disabled':
+                    self.assertIn('Simulator UI unavailable', metadata)
 
     def test_completion_receipt_copies_png_written_after_initial_glob(self):
         from unittest.mock import patch

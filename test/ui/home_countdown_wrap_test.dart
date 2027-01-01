@@ -7,6 +7,7 @@ import 'package:journal/data/store.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/day_metrics.dart';
 import 'package:journal/ui/home/hero_reading.dart';
+import 'package:journal/ui/home/home_timer_handoff.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -411,6 +412,186 @@ void main() {
           picture.dispose();
         }
       }))!;
+
+  testWidgets('Плашка рядом с единицами, включая 10 → 9 и 10:00 → 9:59', (
+    t,
+  ) async {
+    addTearDown(t.view.reset);
+    await loadFonts(t);
+    final target = DateTime(2026, 11, 18, 10);
+    final clock = find.byKey(_clockKey);
+    for (final (width, scale) in [(402.0, 1.0), (820.0, 1.0), (820.0, 2.0)]) {
+      for (final direction in TextDirection.values) {
+        time.value = target.subtract(const Duration(hours: 10));
+        await mount(
+          t,
+          width: width,
+          height: 900,
+          scale: scale,
+          brightness: Brightness.light,
+          reduce: false,
+          direction: direction,
+          capture: capture,
+        );
+        final track = find.byKey(const ValueKey('home-timeline-track'));
+        final top = t.getTopLeft(track).dy;
+        for (final minutes in [600, 599, 61, 60, 59, 10, 9, 1]) {
+          time.value = target.subtract(Duration(minutes: minutes));
+          await t.pumpAndSettle();
+          final digits = t.getRect(clock);
+          final caption = t.getRect(find.byKey(_captionKey));
+          final gap = direction == TextDirection.ltr
+              ? caption.left - digits.right
+              : digits.left - caption.right;
+          final scenario =
+              '$width/$scale $direction ${t.widget<Text>(clock).data}';
+          expect(gap, inInclusiveRange(4, 12), reason: scenario);
+          if (width == 402 && scale == 1) {
+            expect(digits.height, closeTo(134, .1), reason: scenario);
+          }
+          expect(t.getTopLeft(track).dy, closeTo(top, .01), reason: scenario);
+          expect(t.takeException(), isNull);
+        }
+      }
+    }
+  });
+
+  testWidgets(
+    'Центры двоеточия и нулей совпадают в настоящем JournalTimerDigits',
+    (t) async {
+      addTearDown(t.view.reset);
+      await loadFonts(t);
+      final digits = find.byKey(_clockKey);
+      for (final tone in Brightness.values) {
+        time.value = DateTime(2026, 11, 18, 8);
+        await mount(
+          t,
+          width: 402,
+          height: 874,
+          scale: 1,
+          brightness: tone,
+          reduce: false,
+          capture: capture,
+        );
+        expect(t.widget<Text>(digits).data, '2:00');
+        final text = t.renderObject<RenderParagraph>(digits);
+        Future<double> center(int i) async {
+          final box = text
+              .getBoxesForSelection(
+                TextSelection(baseOffset: i, extentOffset: i + 1),
+              )
+              .single
+              .toRect();
+          final rect = t.getRect(digits);
+          final area = Rect.fromLTRB(
+            text.localToGlobal(box.topLeft).dx.ceilToDouble() + 2,
+            rect.top.floorToDouble(),
+            text.localToGlobal(box.topRight).dx.floorToDouble() - 2,
+            rect.bottom.ceilToDouble(),
+          );
+          final rgba = await pixels(t, area);
+          final rows = <int>{};
+          for (var k = 0; k < rgba.length; k += 4) {
+            if (tone == Brightness.light ? rgba[k] < 140 : rgba[k] > 140) {
+              rows.add(k ~/ (area.width.toInt() * 4));
+            }
+          }
+          expect(rows, isNotEmpty);
+          return (rows.first + rows.last) / 2;
+        }
+
+        final colon = await center(1);
+        expect(colon, closeTo(await center(2), 2), reason: tone.name);
+        time.value = time.value.add(const Duration(minutes: 1));
+        await t.pump();
+        expect(
+          find.bySemanticsLabel('1 час 59 минут до начала в 10:00'),
+          findsOneWidget,
+        );
+        await t.pump(const Duration(milliseconds: 80));
+        expect(await center(1), closeTo(colon, 1));
+        await t.pumpAndSettle();
+        expect(await center(1), closeTo(colon, 1));
+      }
+    },
+  );
+
+  testWidgets(
+    'На 320 dp часы сохраняют пропорции глифов и общую базовую линию',
+    (t) async {
+      addTearDown(t.view.reset);
+      await loadFonts(t);
+      time.value = DateTime(2026, 11, 18);
+      await mount(
+        t,
+        width: 320,
+        height: 900,
+        scale: 1.3,
+        brightness: Brightness.light,
+        reduce: false,
+        capture: capture,
+      );
+      final digits = find.byKey(_clockKey);
+      final bottom = t.getRect(digits).bottom;
+      final slot = find.byKey(const ValueKey('home-timer-visual-offset'));
+      for (final minute in [0, 1, 0, 59, 480, 539]) {
+        final before = await pixels(t, t.getRect(slot));
+        time.value = DateTime(2026, 11, 18, 0, minute);
+        await t.pump();
+        expect(listEquals(before, await pixels(t, t.getRect(slot))), isTrue);
+        await t.pumpAndSettle();
+        final paragraph = t.renderObject<RenderParagraph>(digits);
+        final actual = t.getRect(digits);
+        expect(
+          actual.width / actual.height,
+          closeTo(paragraph.size.aspectRatio, .001),
+        );
+        expect(actual.bottom, closeTo(bottom, .01));
+        expect(actual.overlaps(t.getRect(find.byKey(_captionKey))), isFalse);
+      }
+    },
+  );
+
+  testWidgets(
+    'Возврат из фона сразу показывает новый отсчёт, включая подпись',
+    (t) async {
+      addTearDown(t.view.reset);
+      await loadFonts(t);
+      time.value = DateTime(2026, 11, 18, 8, 30);
+      await mount(
+        t,
+        width: 402,
+        height: 874,
+        scale: 1,
+        brightness: Brightness.dark,
+        reduce: false,
+        capture: capture,
+      );
+      final handoff = find.byType(HomeTimerHandoff);
+      final area = t.getRect(handoff);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      // While hidden, a live Home tab gets no timer callback. Its first
+      // foreground frame must not replay the old number after a clock jump.
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      time.value = DateTime(2026, 11, 18, 9, 51);
+      await t.pump();
+      expect(
+        find.bySemanticsLabel('9 минут до начала в 10:00'),
+        findsOneWidget,
+      );
+      final first = await pixels(t, area);
+      await t.pumpAndSettle();
+      expect(listEquals(first, await pixels(t, area)), isTrue);
+      time.value = DateTime(2026, 11, 18, 9, 52);
+      await t.pump();
+      expect(t.hasRunningAnimations, isTrue);
+      await t.pumpAndSettle();
+    },
+  );
 
   testWidgets('Высота отрисованных 4 и 0 в 1:40 совпадает с исходным 40', (
     t,

@@ -5,12 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
+import '../app/record_day.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
-import '../kit/sheets/sheet.dart';
+import '../kit/inputs/calendar_picker.dart' show showDayPicker;
 import '../settings/bells_sheet.dart';
 import '../settings/group_picker.dart';
 import '../../data/models.dart';
@@ -35,6 +36,7 @@ class ScheduleController extends ChangeNotifier {
   DateTime? _pending;
   int _jumpRequest = 0;
   bool _linkedWeek = false;
+  RecordDay? _record;
 
   void attach(void Function(DateTime) jump) {
     _jump = jump;
@@ -56,7 +58,8 @@ class ScheduleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void jumpTo(DateTime d, {bool week = false}) {
+  void jumpTo(DateTime d, {bool week = false, RecordDay? record}) {
+    _record = record;
     _linkedWeek = week;
     ++_jumpRequest;
     final j = _jump;
@@ -88,16 +91,16 @@ class _SelectedPageController extends PageController {
 
 class _SchedulePageState extends State<SchedulePage>
     with WidgetsBindingObserver {
-  static final _first = DateTime(2020);
-  static final _last = DateTime(2100);
-  int get _total => dayDiff(_last, _first) + 1;
+  // Match parseYmd for restored records. Both pagers build lazily, with a
+  // stable origin even when a new link jumps to a different century.
+  int get _total => dayDiff(lastJournalDay, firstJournalDay) + 1;
   int _refresh = 0;
   Timer? _midnight;
   bool _wasWeek = false;
   int _pageTrip = 0;
   int? _requestedPage;
   final _underlappingDay = ValueNotifier<(DateTime, String)?>(null);
-  int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
+  int _weekIndex(int dayIndex) => (dayIndex + firstJournalDay.weekday - 1) ~/ 7;
 
   late DateTime _base = studyDay();
   late final PageController _pc = _SelectedPageController(
@@ -109,13 +112,15 @@ class _SchedulePageState extends State<SchedulePage>
   );
   late DateTime _selected = _base;
 
-  DateTime _dateAt(int i) => addDays(_first, i);
-  int _indexOf(DateTime d) => dayDiff(d, _first).clamp(0, _total - 1).toInt();
+  DateTime _dateAt(int i) => addDays(firstJournalDay, i);
+  int _indexOf(DateTime d) =>
+      dayDiff(d, firstJournalDay).clamp(0, _total - 1).toInt();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _selected = widget.controller._pending ?? _base;
     widget.controller.attach(_openLinkedDay);
     _scheduleMidnight();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -156,7 +161,8 @@ class _SchedulePageState extends State<SchedulePage>
   void _updateDate() {
     final current = studyDay();
     if (sameDay(_base, current)) return;
-    final followedToday = sameDay(_selected, _base);
+    final followedToday =
+        widget.controller._record == null && sameDay(_selected, _base);
     setState(() => _base = current);
     if (followedToday) _jumpTo(current);
   }
@@ -178,6 +184,7 @@ class _SchedulePageState extends State<SchedulePage>
 
   void _shiftWeek(int weeks) {
     Haptics.selection();
+    widget.controller._record = null;
     setState(
       () => _selected = _dateAt(_indexOf(addDays(_selected, 7 * weeks))),
     );
@@ -185,6 +192,7 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   void _openFromWeek(DateTime d) {
+    widget.controller._record = null;
     setState(() => _selected = dateOnly(d));
     widget.controller.setSelected(_selected);
     StoreScope.of(context).setWeekView(false);
@@ -195,6 +203,16 @@ class _SchedulePageState extends State<SchedulePage>
     final store = StoreScope.of(context);
     if (store.settings.weekView != widget.controller._linkedWeek) {
       store.setWeekView(widget.controller._linkedWeek);
+    }
+    final record = widget.controller._record;
+    if (record != null) {
+      ++_pageTrip;
+      _requestedPage = null;
+      setState(() => _selected = d);
+      widget.controller.setSelected(d);
+      if (_pc.hasClients) _pc.jumpToPage(_indexOf(d));
+      _centerStrip(_indexOf(d));
+      return;
     }
     _jumpTo(d);
   }
@@ -252,6 +270,7 @@ class _SchedulePageState extends State<SchedulePage>
   void _selectDate(int i) {
     final date = _dateAt(i);
     if (!sameDay(_selected, date)) {
+      widget.controller._record = null;
       setState(() => _selected = date);
       widget.controller.setSelected(date);
     }
@@ -424,14 +443,20 @@ class _SchedulePageState extends State<SchedulePage>
 
   String get _weekTitle {
     final monday = addDays(_selected, 1 - _selected.weekday);
-    final sunday = addDays(monday, 6);
+    final sunday = _dateAt(_indexOf(addDays(monday, 6)));
     return monday.month == sunday.month
         ? 'Неделя ${monday.day}–${shortDate(sunday)}'
         : 'Неделя ${shortDate(monday)} – ${shortDate(sunday)}';
   }
 
   Future<void> _pickDate() async {
-    final d = await pickDay(context, _selected);
+    final d = await showDayPicker(
+      context,
+      _selected,
+      first: firstJournalDay,
+      last: lastJournalDay,
+      currentDay: studyDay,
+    );
     if (mounted && d != null) _jumpTo(dateOnly(d));
   }
 
@@ -516,7 +541,8 @@ class _SchedulePageState extends State<SchedulePage>
         itemCount: _weekIndex(_total - 1) + 1,
         onPageChanged: (w) {
           if (w == _weekIndex(_indexOf(_selected))) return;
-          final index = w * 7 - (_first.weekday - 1) + _selected.weekday - 1;
+          final index =
+              w * 7 - (firstJournalDay.weekday - 1) + _selected.weekday - 1;
           _jumpTo(_dateAt(index.clamp(0, _total - 1)));
         },
         itemBuilder: (context, w) => Padding(
@@ -529,7 +555,7 @@ class _SchedulePageState extends State<SchedulePage>
               for (var i = 0; i < 7; i++)
                 Builder(
                   builder: (context) {
-                    final index = w * 7 + i - (_first.weekday - 1);
+                    final index = w * 7 + i - (firstJournalDay.weekday - 1);
                     if (index < 0 || index >= _total)
                       return const SizedBox.shrink();
                     final d = _dateAt(index);
@@ -601,8 +627,15 @@ class _SchedulePageState extends State<SchedulePage>
             itemBuilder: (context, i) {
               final d = _dateAt(i);
               final group = store.settings.group;
+              final link = widget.controller._record;
               final page = DayView(
                 key: ValueKey('${ymd(d)}|$group'),
+                record:
+                    link != null &&
+                        sameDay(link.date, d) &&
+                        (link.group == null || link.group == group)
+                    ? link
+                    : null,
                 date: d,
                 refresh: _refresh,
                 onJump: _jumpTo,

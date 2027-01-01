@@ -22,7 +22,7 @@ class DayHeaderSize extends StatelessWidget {
     // Keep the live title subtree across a system motion toggle or a
     // temporarily covered route. MotionSize snaps without remounting it.
     return MotionSize(
-      duration: active ? Motion.ms(expanded ? 248 : 192) : Duration.zero,
+      duration: active ? Motion.dayHeader(expanded) : Duration.zero,
       curve: Motion.standard,
       alignment: AlignmentDirectional.topStart,
       child: child,

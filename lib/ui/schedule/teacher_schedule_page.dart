@@ -337,6 +337,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
       context,
       initial: DateTimeRange(start: _from, end: _to),
       title: 'Период расписания',
+      currentDay: () => _today,
     );
     if (!mounted || picked == null) return;
     final length = dayDiff(picked.end, picked.start) + 1;

@@ -281,6 +281,7 @@ class CalendarMonthGrid extends StatelessWidget {
     this.start,
     this.end,
     this.minRows = 0,
+    this.currentDay = today,
   });
 
   final DateTime month;
@@ -292,13 +293,14 @@ class CalendarMonthGrid extends StatelessWidget {
 
   /// Минимальное число строк: шторке нужна постоянная высота, чтобы страницы не «прыгали».
   final int minRows;
+  final DateTime Function() currentDay;
 
   @override
   Widget build(BuildContext context) {
     final lead = DateTime(month.year, month.month, 1).weekday - 1;
     final days = monthEnd(month).day;
     final rows = _rowsIn(month) < minRows ? minRows : _rowsIn(month);
-    final now = today();
+    final now = currentDay();
     final s = start;
     final e = end;
     final bandStart = (s != null && e != null && !sameDay(s, e)) ? s : null;
@@ -350,10 +352,12 @@ Future<DateTimeRange?> showRangePicker(
   String title = 'Период',
   DateTime? first,
   DateTime? last,
+  DateTime Function() currentDay = today,
 }) {
   final page = _RangePage(
     initial: initial,
     title: title,
+    currentDay: currentDay,
     first: dateOnly(first ?? DateTime(2020)),
     last: dateOnly(last ?? DateTime(2100)),
   );
@@ -368,11 +372,13 @@ class _RangePage extends StatefulWidget {
     required this.title,
     required this.first,
     required this.last,
+    required this.currentDay,
   });
   final DateTimeRange initial;
   final String title;
   final DateTime first;
   final DateTime last;
+  final DateTime Function() currentDay;
 
   @override
   State<_RangePage> createState() => _RangePageState();
@@ -385,7 +391,7 @@ class _RangePageState extends State<_RangePage> {
   late final int _count =
       _monthsBetween(_firstMonth, _monthStart(widget.last)) + 1;
   late final ScrollController _scroll = ScrollController(
-    initialScrollOffset: _offsetOf(_start ?? today()),
+    initialScrollOffset: _offsetOf(_start ?? widget.currentDay()),
   );
 
   DateTime _monthAt(int i) => DateTime(_firstMonth.year, _firstMonth.month + i);
@@ -477,17 +483,21 @@ class _RangePageState extends State<_RangePage> {
     return daysText(dayDiff(e, s) + 1);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final cs = context.cs;
-    final t = today();
+  List<(String, DateTime, DateTime)> _presets() {
+    final t = widget.currentDay();
     final weekStart = addDays(t, -(t.weekday - 1));
-    final presets = <(String, DateTime, DateTime)>[
+    return [
       ('Эта неделя', weekStart, addDays(weekStart, 6)),
       ('Следующая', addDays(weekStart, 7), addDays(weekStart, 13)),
       ('14 дней', t, addDays(t, 13)),
       ('30 дней', t, addDays(t, 29)),
     ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final presets = _presets();
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: cs.surface,
@@ -526,7 +536,7 @@ class _RangePageState extends State<_RangePage> {
                         icon: const Icon(Icons.today_rounded),
                         onPressed: () {
                           Haptics.selection();
-                          _reveal(t);
+                          _reveal(widget.currentDay());
                         },
                       ),
                       const SizedBox(width: 4),
@@ -591,7 +601,10 @@ class _RangePageState extends State<_RangePage> {
                           selected: on,
                           showCheckmark: false,
                           selectedColor: cs.secondaryContainer,
-                          onSelected: (_) => _preset(p.$2, p.$3),
+                          onSelected: (_) {
+                            final current = _presets()[i];
+                            _preset(current.$2, current.$3);
+                          },
                         ),
                       );
                     },
@@ -646,6 +659,7 @@ class _RangePageState extends State<_RangePage> {
                               ),
                               CalendarMonthGrid(
                                 month: month,
+                                currentDay: widget.currentDay,
                                 first: widget.first,
                                 last: widget.last,
                                 start: _start,
@@ -676,6 +690,7 @@ Future<DateTime?> showDayPicker(
   DateTime initial, {
   DateTime? first,
   DateTime? last,
+  DateTime Function() currentDay = today,
 }) {
   final a = dateOnly(first ?? DateTime(2020));
   final b = dateOnly(last ?? DateTime(2100));
@@ -686,6 +701,7 @@ Future<DateTime?> showDayPicker(
       initial: init.isBefore(a) ? a : (init.isAfter(b) ? b : init),
       first: a,
       last: b,
+      currentDay: currentDay,
     ),
   );
 }
@@ -695,10 +711,12 @@ class _DaySheet extends StatefulWidget {
     required this.initial,
     required this.first,
     required this.last,
+    required this.currentDay,
   });
   final DateTime initial;
   final DateTime first;
   final DateTime last;
+  final DateTime Function() currentDay;
 
   @override
   State<_DaySheet> createState() => _DaySheetState();
@@ -770,7 +788,7 @@ class _DaySheetState extends State<_DaySheet> {
   }
 
   void _today() {
-    final t = today();
+    final t = widget.currentDay();
     if (t.isBefore(widget.first) || t.isAfter(widget.last)) return;
     Haptics.selection();
     setState(() => _selected = t);
@@ -781,18 +799,37 @@ class _DaySheetState extends State<_DaySheet> {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final month = _monthAt(_page);
+    final compact =
+        MediaQuery.sizeOf(context).width - 48 <
+        MediaQuery.textScalerOf(context).scale(14) * 13;
     return SheetScaffold(
       title: 'Выберите дату',
-      subtitle: dayCaption(_selected),
-      footer: Row(
+      subtitle: dayCaption(_selected, relativeTo: widget.currentDay()),
+      footer: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.end,
+        overflowSpacing: 4,
         children: [
-          TextButton.icon(
-            onPressed: _today,
-            icon: const Icon(Icons.today_rounded),
-            label: const Text('Сегодня'),
-          ),
-          const Spacer(),
+          if (compact)
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const JournalInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: _today,
+              child: const Text('Сегодня'),
+            )
+          else
+            TextButton.icon(
+              onPressed: _today,
+              icon: const Icon(Icons.today_rounded),
+              label: const Text('Сегодня'),
+            ),
           FilledButton(
+            style: compact
+                ? FilledButton.styleFrom(
+                    padding: const JournalInsets.symmetric(horizontal: 12),
+                  )
+                : null,
             onPressed: () {
               if (popCurrentJournalOverlay<DateTime>(context, _selected))
                 Haptics.light();
@@ -844,6 +881,7 @@ class _DaySheetState extends State<_DaySheet> {
             onPageChanged: (i) => setState(() => _page = i),
             itemBuilder: (context, i) => CalendarMonthGrid(
               month: _monthAt(i),
+              currentDay: widget.currentDay,
               first: widget.first,
               last: widget.last,
               start: _selected,

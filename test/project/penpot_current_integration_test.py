@@ -65,7 +65,7 @@ class CurrentAtlasIntegrationTest(unittest.TestCase):
                 archive.writestr(self.prefix+"pages/"+pg+"/"+builder.ROOT+".json", encode(dict(id=builder.ROOT, shapes=[])))
             archive.writestr("objects/archive.bin", b"Retain these historical object bytes.")
         self.base_sha = builder.digest(self.base)
-        self.identity = dict(tag="v1.1.1-beta.99", source="d"*40, recipe="b"*40, releaseKey="c"*64)
+        self.identity = dict(tag="v1.1.1-beta.99", source="d"*40, recipe="b"*40, releaseKey="c"*64, releasePublishedAt="2026-12-30T01:02:03Z")
 
         self.captures, self.app_proofs, self.app_rows = {}, {}, {}
         for profile in builder.PROFILES:
@@ -166,6 +166,19 @@ class CurrentAtlasIntegrationTest(unittest.TestCase):
         with zipfile.ZipFile(self.target) as after:
             self.assertNotIn("objects/archive.bin",after.namelist())
             self.assertIsNone(after.testzip())
+
+    def test_resealed_media_creation_date_cannot_drift_from_published_release(self):
+        manifest = self.build()
+        first = manifest["images"][0]["mediaId"]
+        def alter(name, raw):
+            if name.endswith("/media/" + first + ".json"):
+                media = json.loads(raw)
+                media["createdAt"] = "2032-01-02T00:00:00Z"
+                return json.dumps(media).encode()
+            return raw
+        self.rewrite_archive(alter)
+        with self.assertRaisesRegex(ValueError, "Image/media/object binding mismatch"):
+            self.verify()
 
     def test_unmanifested_object_rejected(self):
         self.build()

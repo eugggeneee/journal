@@ -3,12 +3,62 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Morphs the footprint of the two approved readings. Both are measured at
-/// their natural width. Unlike two stacked height factors, a partially open
-/// layout never cuts a horizontal line through the Journal numerals or pill.
-class HomeTimerHandoff extends MultiChildRenderObjectWidget {
-  HomeTimerHandoff({
+/// The visible clock resamples on resume. Settle both presentations and
+/// their captions together for that first frame: the last pre-sleep value
+/// is no longer a meaningful starting point for a transition.
+class HomeTimerHandoff extends StatefulWidget {
+  const HomeTimerHandoff({
     super.key,
+    required this.open,
+    required this.compact,
+    required this.expanded,
+  });
+  final double open;
+  final Widget compact, expanded;
+
+  @override
+  State<HomeTimerHandoff> createState() => _HomeTimerHandoffState();
+}
+
+class _HomeTimerHandoffState extends State<HomeTimerHandoff> {
+  late final AppLifecycleListener _lifecycle;
+  bool _resuming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (_resuming) return;
+        setState(() => _resuming = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _resuming = false);
+        });
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TickerMode(
+    enabled: !_resuming,
+    child: _TimerSlot(
+      open: widget.open,
+      compact: widget.compact,
+      expanded: widget.expanded,
+    ),
+  );
+}
+
+/// Both readings are measured at their natural width. Unlike two stacked
+/// height factors a partial fold never cuts through the numerals or pill.
+class _TimerSlot extends MultiChildRenderObjectWidget {
+  _TimerSlot({
     required double open,
     required Widget compact,
     required Widget expanded,
@@ -126,7 +176,7 @@ class _Handoff extends RenderBox
     // Two separate optical lanes meet on the same leading anchor. The pill
     // never sits on top of a ghost of the large Journal digits, even when a
     // tap reverses the flight at exactly its transfer point.
-    final full = HomeTimerHandoff._blend(_open);
+    final full = _TimerSlot._blend(_open);
     final fullScale = math.min(
       1.0,
       full * size.height / math.max(1, last.size.height),

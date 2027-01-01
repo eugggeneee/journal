@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/palette.dart';
+import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'page_transitions.dart';
 
@@ -78,11 +80,18 @@ class AppTheme {
   /// Material сам плавно перетекает между двумя формами.
   static WidgetStateProperty<OutlinedBorder> _pressure(
     BorderRadiusGeometry corners,
-  ) => WidgetStateProperty.resolveWith<OutlinedBorder>(
-    (states) => states.contains(WidgetState.pressed)
-        ? RoundedRectangleBorder(borderRadius: corners)
-        : const StadiumBorder(),
-  );
+  ) => WidgetStateProperty.resolveWith<OutlinedBorder>((states) {
+    if (states.contains(WidgetState.disabled)) return const StadiumBorder();
+    if (states.contains(WidgetState.pressed)) {
+      return RoundedRectangleBorder(borderRadius: corners);
+    }
+    if (states.contains(WidgetState.selected)) {
+      return const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(16)),
+      );
+    }
+    return const StadiumBorder();
+  });
 
   // One Material ink/focus host. The diagonal compression has direction on a
   // broad action; a small icon needs a rounder, symmetric contact patch.
@@ -101,11 +110,30 @@ class AppTheme {
     const BorderRadius.all(Radius.elliptical(9, 12)),
   );
 
-  static Duration _buttonDuration(int level) => switch (level) {
-    >= 2 => Duration.zero,
-    1 => const Duration(milliseconds: 125),
-    _ => const Duration(milliseconds: 180),
-  };
+  // Только пиктограмма, без сжатия подписи, focus ring или области ввода.
+  // Material ведёт состояние для пальца, клавиатуры и accessibility actions.
+  static Widget _iconFeedback(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) {
+    final active =
+        !states.contains(WidgetState.disabled) &&
+        !context.reduceMotion &&
+        MotionPolicy.levelOf(context) == 0;
+    return MotionValue(
+      target: states.contains(WidgetState.pressed) ? 1 : 0,
+      enabled: active,
+      speed: MotionSpeed.fast,
+      child: child,
+      builder: (context, amount, icon) => Transform.scale(
+        transformHitTests: false,
+        scaleX: 1 + .055 * (active ? amount : 0),
+        scaleY: 1 - .11 * (active ? amount : 0),
+        child: icon,
+      ),
+    );
+  }
 
   /// Native button physics is an inherited local policy, not a new palette.
   /// Keeping it below MaterialApp's AnimatedTheme avoids starting a color tween
@@ -117,7 +145,7 @@ class AppTheme {
     required Widget child,
   }) {
     final theme = Theme.of(context);
-    final duration = _buttonDuration(level);
+    final duration = Motion.buttonDuration(level);
     ButtonStyle? withDuration(ButtonStyle? style) =>
         style?.animationDuration == duration
         ? style
@@ -149,7 +177,7 @@ class AppTheme {
     final s = source;
     // Native Material buttons retain focus, ripple and semantics. Their built-in
     // shape transition complements physical press feedback; it never delays actions.
-    final buttonDuration = _buttonDuration(0);
+    final buttonDuration = Motion.buttonDuration(0);
     final accents = JournalAccents.fromScheme(s);
     final navigation = navigationTone(s);
     final shape24 = RoundedRectangleBorder(
@@ -301,7 +329,11 @@ class AppTheme {
         ).copyWith(shape: _morph, animationDuration: buttonDuration),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: ButtonStyle(shape: _icon, animationDuration: buttonDuration),
+        style: ButtonStyle(
+          shape: _icon,
+          animationDuration: buttonDuration,
+          foregroundBuilder: _iconFeedback,
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: s.primaryContainer,

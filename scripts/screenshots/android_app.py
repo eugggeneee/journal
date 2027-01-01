@@ -222,6 +222,9 @@ def run(app, out):
     if wide:
         target = "integration_test/journal_landscape_test.dart"
         prepare_wide(app / target)
+    if supplement is None:  # Historical captured-supplement fixture identities are immutable.
+        from capture_input import prepare_gallery_input
+        prepare_gallery_input(app / target)
     require(expected and all(re.fullmatch(r'(light|dark)/[a-zA-Z0-9-]+', k) for k in expected), 'bad scene registry')
     devices = [line.split()[0] for line in read('adb', 'devices').splitlines() if line.strip().endswith('device')]
     require(len(devices) == 1 and re.fullmatch(r'emulator-[0-9]+', devices[0]), 'not one disposable emulator')

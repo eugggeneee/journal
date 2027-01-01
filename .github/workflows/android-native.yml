@@ -1,5 +1,15 @@
 name: Android native
 on:
+  workflow_dispatch:
+    inputs:
+      candidate_pr:
+        description: Номер проверенного beta PR, слитого владельцем в main
+        required: true
+        type: string
+      source_sha:
+        description: Полный SHA merge-коммита на main
+        required: true
+        type: string
   pull_request:
     paths:
       - 'pubspec.yaml'
@@ -13,11 +23,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-native-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-native-${{ github.event_name == 'workflow_dispatch' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   compile:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.repository == 'eugggeneee/journal' && github.ref == 'refs/heads/main' && github.actor == 'eugggeneee' && github.triggering_actor == 'eugggeneee')
+    permissions:
+      contents: read
+      pull-requests: read
     name: Проверка Android и регистрации плагинов
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -25,6 +39,13 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - name: Подтвердить точные main, PR и базу
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+          MERGED_PR: ${{ inputs.candidate_pr }}
+        run: python3 scripts/screenshots/merged_qa.py
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin

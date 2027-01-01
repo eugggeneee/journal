@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// Единые длительности и кривые движения: все анимации приложения собраны из этих значений,
@@ -7,6 +9,41 @@ import 'package:material_ui/material_ui.dart';
 /// и выключенные. Системная настройка «Убрать анимации» действует всегда.
 class Motion {
   Motion._();
+
+  // Контакт, свободное движение и изменение размеров различаются.
+  // ω в рад/с, ζ — доля критического затухания при единичной массе.
+  static const contact = MotionSpring(38, .68);
+  static const recoil = MotionSpring(32, .62);
+  static const shoulder = MotionSpring(24, .68);
+  static const light = MotionSpring(42, .71);
+  static const regular = MotionSpring(30, .78);
+  static const heavy = MotionSpring(24, .81);
+  // Цифра опережает свой край. В спокойном режиме оба канала совпадают.
+  static const digit = MotionSpring(18, .58);
+  static const digitRim = MotionSpring(11.2, .56);
+  static const digitCalm = MotionSpring(62, 1);
+  static const navigation = SpringDescription(
+    mass: 1,
+    stiffness: 210,
+    damping: 22,
+  );
+  static const navigationCalm = SpringDescription(
+    mass: 1,
+    stiffness: 625,
+    damping: 50,
+  );
+  static const sheetSettle = SpringDescription(
+    mass: 1,
+    stiffness: 380,
+    damping: 34,
+  );
+  static const groupExpansion = .15;
+
+  static Duration buttonDuration(int level) => switch (level) {
+    >= 2 => Duration.zero,
+    1 => const Duration(milliseconds: 125),
+    _ => const Duration(milliseconds: 180),
+  };
 
   static const refreshTick = Duration(seconds: 30);
   static const weekTick = Duration(minutes: 1);
@@ -56,8 +93,20 @@ class Motion {
   /// Переход между вкладками и крупные смены экрана.
   static Duration get page => ms(400);
 
+  // Длительности по роли. У выхода короче путь, а отклик цифр
+  // завершается только после остановки края глифа.
+  static Duration get digitTravel => level == 1 ? short : ms(680);
+  static Duration get actionIn => ms(280);
+  static Duration get actionOut => ms(145);
+  static Duration get deckIn => ms(354);
+  static Duration get deckOut => ms(214);
+  static Duration dayHeader(bool expanded) => ms(expanded ? 248 : 192);
+
   /// Перелистывание дней и основных разделов использует одну пару токенов.
   static Duration get dayPage => page;
+  static const Curve onboardingCurve = Cubic(.19, .06, .23, 1);
+  // Только для свободного декора. В начале и конце скорость равна нулю.
+  static const Curve unfurl = _UnfurlCurve();
   static const Curve dayPageCurve = Cubic(0.26, 0.12, 0.30, 1);
 
   /// Обычное движение: мгновенный отклик и очень мягкая остановка (стандартная кривая Material 3).
@@ -78,8 +127,7 @@ class Motion {
 
   /// Мягкая «пружинка» для маленьких элементов, которые появляются на месте: очень небольшой перелёт,
   /// без резкого отскока. Значение может ненамного выходить за 1, прозрачность ограничивают отдельно.
-  static Curve get spring =>
-      level == 1 ? standard : const Cubic(0.22, 1.12, 0.41, 1.0);
+  static Curve get spring => level == 1 ? standard : const _UnfurlCurve(7.2);
 
   /// Отпускание нажатой карточки: то же мягкое возвращение с едва заметным перелётом.
   static Curve get release =>
@@ -106,6 +154,34 @@ class Motion {
   /// Уход получает Animation от 1 к 0. На границе .36 времени новый
   /// элемент ещё прозрачен, а старый уже невидим.
   static const Curve fadeOut = Interval(.64, 1, curve: Curves.easeIn);
+}
+
+class MotionSpring {
+  const MotionSpring(this.omega, this.ratio);
+  final double omega;
+  final double ratio;
+
+  SpringDescription get description => SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: omega * omega,
+    ratio: ratio,
+  );
+}
+
+class _UnfurlCurve extends Curve {
+  const _UnfurlCurve([this.frequency = 9]);
+  final double frequency;
+
+  @override
+  double transformInternal(double t) {
+    final rest = 1 - t;
+    return 1 -
+        rest *
+            rest *
+            math.exp(-3.4 * t) *
+            (math.cos(frequency * t) +
+                (5.4 / frequency) * math.sin(frequency * t));
+  }
 }
 
 /// Publishes changes to the app-wide [Motion.level] to stable descendants.
@@ -170,7 +246,7 @@ class MotionSize extends StatefulWidget {
     super.key,
     required this.duration,
     required this.child,
-    this.curve = Curves.linear,
+    this.curve = Motion.standard,
     this.alignment = Alignment.center,
   });
   final Duration duration;

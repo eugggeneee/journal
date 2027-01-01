@@ -5,6 +5,7 @@ import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/stats.dart';
+import '../app/record_day.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/physical_motion.dart';
@@ -869,18 +870,7 @@ class _SubjectCard extends StatelessWidget {
           ),
         ),
       ),
-      onTap: () {
-        // A second pointer packet may arrive before the first route repaints.
-        // The source route's live state changes synchronously at push time.
-        if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) {
-          return;
-        }
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => SubjectPage(subject: stat.subject),
-          ),
-        );
-      },
+      onTap: () => SubjectPage.open(context, stat.subject),
     );
   }
 }
@@ -1034,6 +1024,8 @@ class GradeTile extends StatelessWidget {
     final subtitle = showSubject ? sub : grade.note;
     // Истинные вставки анимирует Reveal по id. Переключение фильтра или
     // повторное появление при прокрутке не должно скрывать запись.
+    final open = RecordDayScope.of(context);
+    void edit() => showGradeSheet(context, edit: grade);
     return EntryTile(
       appear: false,
       index: index,
@@ -1045,7 +1037,14 @@ class GradeTile extends StatelessWidget {
         Haptics.medium();
         showUndo(m, 'Отметка удалена', () => store.saveGrade(grade));
       },
-      onTap: () => showGradeSheet(context, edit: grade),
+      onTap: open == null ? edit : () => open(RecordDay(grade.date)),
+      edit: open == null
+          ? null
+          : IconButton(
+              tooltip: 'Изменить отметку',
+              onPressed: edit,
+              icon: const Icon(Icons.edit_outlined),
+            ),
       badge: CookieIcon(
         size: 50,
         bg: tone.bg,

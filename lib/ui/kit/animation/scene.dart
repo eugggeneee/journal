@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
@@ -111,16 +109,6 @@ class MotionPart extends StatelessWidget {
   final MotionRole role;
   final bool reverse;
 
-  // Свободный отклик декора. Оболочка (1-t)² гасит и смещение,
-  // и скорость точно на последнем кадре общей сцены.
-  static double _spring(double t) {
-    final rest = 1 - t;
-    return rest *
-        rest *
-        math.exp(-3.4 * t) *
-        (math.cos(8 * t) + .675 * math.sin(8 * t));
-  }
-
   @override
   Widget build(BuildContext context) {
     final scene = context.dependOnInheritedWidgetOfExactType<_SceneClock>();
@@ -148,7 +136,7 @@ class MotionPart extends StatelessWidget {
             : scene.pulse
             ? breath * (ornament || badge ? .54 : .13)
             : ornament || badge
-            ? _spring(t)
+            ? 1 - Motion.unfurl.transform(t)
             : 1 - Motion.decelerate.transform(t);
         final dy = switch (role) {
           MotionRole.title => scene.pulse ? 0.0 : 4.0,

@@ -1,0 +1,581 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:journal/main.dart';
+import 'package:journal/data/models.dart';
+import 'package:journal/data/store.dart';
+import 'package:journal/logic/bells.dart';
+import 'package:journal/ui/kit/components/expressive.dart';
+import 'package:journal/ui/schedule/schedule_page.dart';
+
+import 'fixture.dart' show fixture, DemoRepo, day, subjects;
+
+const candidate = bool.fromEnvironment('REVIEW_CHANGED');
+const report = bool.fromEnvironment('REVIEW_DEVICE');
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Real Journal controls and screen transitions', (t) async {
+    final frames = <List<int>>[];
+    final taps = <List<int>>[];
+    void onFrames(List<ui.FrameTiming> batch) {
+      for (final f in batch) {
+        frames.add([
+          f.timestampInMicroseconds(ui.FramePhase.vsyncStart),
+          f.buildDuration.inMicroseconds,
+          f.rasterDuration.inMicroseconds,
+          f.totalSpan.inMicroseconds,
+          f.frameNumber,
+          f.vsyncOverhead.inMicroseconds,
+        ]);
+      }
+    }
+
+    // Native iOS install binding before fixture/rendering and any measured
+    // clock. The authoritative host query uses its existing one shared budget.
+    // The following settled route still must match this actual OS process.
+    if (report && Platform.isIOS) {
+      final witness = HttpClient();
+      try {
+        final request = await witness.postUrl(
+          Uri.http('127.0.0.1:8765', '/install-ready'),
+        );
+        final body = utf8.encode(jsonEncode({'pid': pid}));
+        request.contentLength = body.length;
+        request.add(body);
+        final response = await request.close().timeout(
+          const Duration(seconds: 60),
+        );
+        await response.drain<void>();
+        expect(response.statusCode, 204, reason: 'native install handshake');
+      } finally {
+        witness.close(force: true);
+      }
+    }
+
+    final client = HttpClient();
+    final watch = Stopwatch()..start();
+    var measuring = false;
+    if (report) t.binding.addTimingsCallback(onFrames);
+    addTearDown(() {
+      if (report) t.binding.removeTimingsCallback(onFrames);
+      client.close(force: true);
+    });
+    // On iOS diagnose a real pending operation without requesting a
+    // replacement frame. No logging inside a normal timed gesture.
+    final inspectLive = report && Platform.isIOS;
+    var activeStep = false;
+    var pendingKind = 'operation';
+    var pendingIndex = -1;
+    void pending(String kind, [int? index]) {
+      if (!activeStep) return;
+      pendingKind = kind;
+      if (index != null) pendingIndex = index;
+    }
+
+    Future<T> motionStep<T>(String? name, Future<T> Function() action) async {
+      if (!inspectLive || name == null) return action();
+      expect(activeStep, isFalse, reason: 'Nested native step');
+      activeStep = true;
+      pendingKind = 'operation';
+      pendingIndex = -1;
+      print('JOURNAL_MOTION_STEP_BEGIN $name');
+      var previousKind = pendingKind;
+      var previousIndex = pendingIndex;
+      final heartbeat = Timer.periodic(const Duration(seconds: 30), (_) {
+        // Only report an unchanged pending substep. This never renews the
+        // host deadline and does not print while ordinary contacts progress.
+        if (previousKind == pendingKind && previousIndex == pendingIndex) {
+          print(
+            'JOURNAL_MOTION_PENDING $name await=$pendingKind index=$pendingIndex '
+            'framesEnabled=${t.binding.framesEnabled} '
+            'scheduled=${t.binding.hasScheduledFrame} '
+            'phase=${t.binding.schedulerPhase.name} '
+            'lifecycle=${t.binding.lifecycleState?.name} '
+            'frame=${t.platformDispatcher.frameData.frameNumber}',
+          );
+        }
+        previousKind = pendingKind;
+        previousIndex = pendingIndex;
+      });
+      try {
+        final result = await action();
+        print('JOURNAL_MOTION_STEP_END $name');
+        return result;
+      } finally {
+        heartbeat.cancel();
+        activeStep = false;
+      }
+    }
+
+    Future<void> settle([String? name]) async {
+      if (name == null || !inspectLive) {
+        pending('pump');
+        await t.pump();
+        pending('pump-and-settle');
+        await t.pumpAndSettle(const Duration(milliseconds: 50));
+      } else {
+        await motionStep('$name/pump', () => t.pump());
+        await motionStep(
+          '$name/settle',
+          () => t.pumpAndSettle(const Duration(milliseconds: 50)),
+        );
+      }
+      expect(t.takeException(), isNull);
+    }
+
+    Future<void> mark(
+      String name, [
+      Map<String, Object?> values = const {},
+    ]) async {
+      expect(t.takeException(), isNull, reason: name);
+      if (!report) {
+        taps.clear();
+        print('Route check: $name');
+        return;
+      }
+      final request = await client.postUrl(
+        Uri.http('127.0.0.1:8765', measuring ? '/measure/$name' : '/$name'),
+      );
+      final size = t.view.physicalSize;
+      request.headers.set(
+        'x-journal-native-view',
+        '${size.width.round()}x${size.height.round()}',
+      );
+      request.headers.set(
+        'x-journal-native-dpr',
+        t.view.devicePixelRatio.toString(),
+      );
+      final body = utf8.encode(
+        jsonEncode({
+          'elapsedUs': watch.elapsedMicroseconds,
+          'rss': ProcessInfo.currentRss,
+          'frameTimingsUs': frames,
+          'pid': pid,
+          'tabs': taps,
+          'cacheBytes': PaintingBinding.instance.imageCache.currentSizeBytes,
+          ...values,
+        }),
+      );
+      frames.clear();
+      taps.clear();
+      request.contentLength = body.length;
+      request.add(body);
+      final response = await request.close().timeout(
+        const Duration(seconds: 60),
+      );
+      await response.drain<void>();
+      expect(response.statusCode, 204, reason: name);
+    }
+
+    Future<void> detach(AppStore store) async {
+      pending('detach-root');
+      await t.pumpWidget(const SizedBox.shrink());
+      await settle();
+      store.dispose();
+    }
+
+    int frame() => t.platformDispatcher.frameData.frameNumber;
+
+    // Timestamp events at the router. TestPointer's own timeStamp defaults
+    // to zero, and the finder and hit test can be expensive on a debug host.
+    Future<(int, int)> contact(Offset point) async {
+      final id = t.nextPointer;
+      final router = t.binding.pointerRouter;
+      int? down, up;
+      void note(PointerEvent event) {
+        if (event is PointerDownEvent) down = watch.elapsedMicroseconds;
+        if (event is PointerUpEvent) up = watch.elapsedMicroseconds;
+      }
+
+      router.addRoute(id, note);
+      try {
+        await t.tapAt(point, view: t.view);
+      } finally {
+        router.removeRoute(id, note);
+      }
+      return (down!, up!);
+    }
+
+    Future<void> waitFrom(int down, int ms) async {
+      if (!report) {
+        await t.pump(Duration(milliseconds: ms));
+        return;
+      }
+      // An overrun belongs to this interval. Never compress the next one.
+      final due = down + ms * 1000;
+      while (watch.elapsedMicroseconds < due) {
+        final us = due - watch.elapsedMicroseconds;
+        if (us > 0) {
+          await Future<void>.delayed(
+            Duration(milliseconds: (us + 999) ~/ 1000),
+          );
+        }
+      }
+    }
+
+    Offset center(int index) => t.getCenter(
+      find.byType(NavigationDestination).at(index),
+      warnIfMissed: true,
+    );
+
+    Future<void> tab(int index) async {
+      pending('tab-contact', index);
+      final (down, up) = await contact(center(index));
+      pending('tab-pump', index);
+      await t.pump();
+      expect(
+        t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        index,
+      );
+      taps.add([index, down, up, watch.elapsedMicroseconds, -1]);
+      await settle();
+    }
+
+    Future<Map<String, Object>> reversals() async {
+      const path = [3, 0, 3, 1, 0];
+      const holds = [-1, 280, 80, 16, -1];
+      final targets = List.generate(4, center);
+      final bar = t.element(find.byType(NavigationBar));
+      int selection() => (bar.widget as NavigationBar).selectedIndex;
+      final bounds = [frame()];
+      final rapid = <List<int>>[];
+      // Keep individual selected-state checks. Also exercise a warm burst
+      // without a frame barrier between contacts, even on a slow simulator.
+      for (final burst in [false, true]) {
+        final rows = burst ? rapid : taps;
+        for (final (i, index) in path.indexed) {
+          final hold = holds[i];
+          final ordinal = (burst ? path.length : 0) + i;
+          pending('reverse-contact', ordinal);
+          final (down, up) = await contact(targets[index]);
+          final row = [index, down, up, 0, hold, 0, -1];
+          rows.add(row);
+          t.binding.addPostFrameCallback((_) {
+            row[3] = watch.elapsedMicroseconds;
+            row[5] = frame();
+            row[6] = selection();
+          });
+          if (!burst || i == 0) {
+            pending('reverse-pump', ordinal);
+            await t.pump();
+            expect(selection(), index);
+          }
+          if (hold < 0) {
+            await settle();
+          } else {
+            pending('reverse-hold', ordinal);
+            await waitFrom(down, hold);
+          }
+        }
+        expect(selection(), path.last);
+        // Multiple contacts may be delivered before a single draw. Only
+        // the last one in that frame can already be visually selected.
+        for (var j = 0; j < rows.length; j++) {
+          final row = rows[j];
+          expect(row[3], greaterThanOrEqualTo(row[2]));
+          if (!burst || j == rows.length - 1 || row[3] < rows[j + 1][1]) {
+            expect(row[6], row[0]);
+          }
+        }
+        bounds.add(frame());
+      }
+      return {'reverseFrames': bounds, 'rapid': rapid};
+    }
+
+    // Exercise the same gestures before starting the native recorder. Keep
+    // the first route costs and the warmed recording in separate samples.
+    AppStore? previousTheme;
+    for (final (measure, theme) in [
+      if (report) ...[(true, 'light'), (true, 'dark')],
+      (false, 'light'),
+      (false, 'dark'),
+    ]) {
+      measuring = measure;
+      final route = '${measure ? 'measure' : 'recorded'}/$theme';
+      final mode = theme == 'light' ? 1 : 2;
+      // One live root through onboarding and Home. DemoRepo treats any
+      // cache miss as Sunday, even on the Wednesday used in this tour.
+      final store = await motionStep('$route/fixture', () => fixture());
+      store.settings
+        ..onboarded = false
+        ..group = ''
+        ..themeMode = mode
+        ..autoRefresh = false
+        ..followThemeIcon = false
+        ..motion = 0
+        ..haptics = false;
+      store.settings.confirmedBells.clear();
+      void endIn(int minutes) => store.setBellProfile(
+        kBellWeek,
+        BellProfile(
+          slots: {
+            1: const BellSlot(start: 500, end: 590),
+            2: BellSlot(start: 620, end: 670 + minutes),
+            3: const BellSlot(start: 795, end: 875),
+            4: const BellSlot(start: 885, end: 945),
+          },
+        ),
+      );
+      await motionStep('$route/welcome/root', () async {
+        pending('pump-widget');
+        await t.pumpWidget(
+          JournalBootstrap(
+            key: ValueKey(theme),
+            load: () async => store,
+            repoFor: DemoRepo.new,
+          ),
+        );
+        previousTheme?.dispose();
+        previousTheme = null;
+        await settle();
+      });
+      await mark('$theme/welcome');
+      await motionStep('$route/intro', () async {
+        for (int i = 0; i < 4; i++) {
+          pending('onboarding-tap', i);
+          await t.tap(find.text('Продолжить'));
+          await settle();
+        }
+        store.setGroup('0000');
+        for (final key in kBellKeys) {
+          if (key == kBellWeek) {
+            endIn(40);
+          } else {
+            store.setBellProfile(
+              key,
+              kBellPresets.firstWhere((p) => p.key == key).profile,
+            );
+          }
+          expect(store.confirmBells(key), isTrue);
+        }
+        expect(store.cachedSchedule('0000', day), isNotNull);
+        await settle();
+        pending('onboarding-final-tap');
+        await t.tap(find.text('Продолжить'));
+        await settle();
+        expect(find.text('Открыть Journal'), findsOneWidget);
+      });
+      await mark('$theme/intro');
+      await motionStep('$route/home', () async {
+        final root = t.element(find.byType(JournalApp));
+        pending('open-journal');
+        await t.tap(find.byKey(const ValueKey('onboarding-primary')));
+        await settle();
+        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(store.settings.onboarded, isTrue);
+        expect(t.element(find.byType(JournalApp)), same(root));
+        expect(find.text('Воскресенье · нет расписания'), findsNothing);
+      });
+      await mark('$theme/home');
+      late int foldStart, foldEnd;
+      await motionStep('$route/fold', () async {
+        foldStart = frame();
+        final digits = find.byKey(const ValueKey('home-timer-clock'));
+        expect(t.widget<Text>(digits).data, '40');
+        endIn(100);
+        await settle();
+        expect(t.widget<Text>(digits).data, '1:40');
+        endIn(40);
+        await settle();
+        pending('fold-collapse');
+        await t.tap(find.byTooltip('Свернуть карточку'));
+        await settle();
+        pending('fold-expand');
+        await t.tap(find.byTooltip('Развернуть карточку'));
+        await settle();
+        foldEnd = frame();
+      });
+      await mark('$theme/fold', {
+        'gestureFrames': [foldStart, foldEnd],
+      });
+      final area = t.view.physicalSize / t.view.devicePixelRatio;
+      late int refreshStart, refreshEnd;
+      await motionStep('$route/refresh/gesture', () async {
+        refreshStart = frame();
+        pending('refresh-start');
+        final finger = await t.startGesture(
+          Offset(area.width * .34, area.height * .16),
+        );
+        for (int i = 0; i < 36; i++) {
+          pending('refresh-move', i);
+          await finger.moveBy(const Offset(0, 12));
+          pending('refresh-pump', i);
+          await t.pump(const Duration(milliseconds: 16));
+        }
+        pending('refresh-up');
+        await finger.up();
+        await settle();
+        refreshEnd = frame();
+      });
+      await mark('$theme/refresh', {
+        'gestureFrames': [refreshStart, refreshEnd],
+      });
+      await mark(
+        '$theme/reverse',
+        await motionStep('$route/reverse/gesture', reversals),
+      );
+      await motionStep(
+        '$route/settings/tap',
+        () => t.tap(find.byTooltip('Настройки')),
+      );
+      await settle('$route/settings');
+      for (final (index, label) in ['Оформление', 'Цвет темы'].indexed) {
+        final link = find.text(label);
+        final step = '$route/settings/link-$index';
+        await motionStep('$step/ensure-visible', () => t.ensureVisible(link));
+        await settle('$step/visible');
+        await motionStep('$step/tap', () => t.tap(link));
+        await settle('$step/open');
+      }
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      if (candidate) {
+        final handle = find.byKey(const ValueKey('journal-sheet-handle'));
+        // A short sheet can initially fit its content. Detents use the full safe area.
+        final height =
+            area.height - t.view.padding.top / t.view.devicePixelRatio - 8;
+        await motionStep('$route/sheet/handle-tap', () => t.tap(handle));
+        await settle('$route/sheet/medium');
+        expect(t.getSize(sheet).height, closeTo(height / 2, 1));
+        await mark('$theme/medium');
+        await motionStep(
+          '$route/sheet/expand-drag',
+          () => t.timedDrag(
+            handle,
+            Offset(0, -height * .45),
+            const Duration(milliseconds: 420),
+          ),
+        );
+        await settle('$route/sheet/max');
+        expect(t.getSize(sheet).height, closeTo(height, 1));
+      }
+      final center = t.getCenter(sheet);
+      await motionStep(
+        '$route/sheet/drag',
+        () => t.timedDragFrom(
+          center,
+          const Offset(0, -200),
+          const Duration(milliseconds: 450),
+        ),
+      );
+      await settle('$route/sheet/dragged');
+      await mark('$theme/sheet');
+      await motionStep('$route/sheet/pop', () => t.binding.handlePopRoute());
+      await settle('$route/sheet/closed');
+      expect(sheet, findsNothing);
+      for (int i = 0; i < 2; i++) {
+        await motionStep('$route/settings/pop-$i', () => t.binding.handlePopRoute());
+        await settle('$route/settings/return-$i');
+      }
+      expect(find.byType(NavigationBar), findsOneWidget);
+      for (final section in [2, 3]) {
+        await motionStep('$route/journal-$section', () async {
+          await tab(section);
+          final control = find.byType(ExpressiveSwitch<int>).first;
+          pending('journal-visible');
+          await t.ensureVisible(control);
+          await settle();
+          pending('journal-open');
+          await t.tap(
+            find.descendant(of: control, matching: find.text('Журнал')),
+          );
+          await settle();
+          if (candidate) {
+            final grade = section == 2;
+            final row = find.byKey(ValueKey(grade ? 'g-grade-0' : 'a-absence-0'));
+            pending('journal-scroll');
+            await t.scrollUntilVisible(
+              row,
+              160,
+              scrollable: find
+                  .byWidgetPredicate(
+                    (w) =>
+                        w is Scrollable && w.axisDirection == AxisDirection.down,
+                  )
+                  .last,
+            );
+            await settle();
+            final label = find.descendant(
+              of: row,
+              matching: find.text(subjects[grade ? 0 : 1]),
+            );
+            pending('journal-row-visible');
+            await t.ensureVisible(label);
+            await settle();
+            pending('journal-row-open');
+            await t.tap(label);
+            await settle();
+            expect(
+              t
+                  .widget<SchedulePage>(find.byType(SchedulePage))
+                  .controller
+                  .selected,
+              day,
+            );
+            pending('journal-return');
+            await t.binding.handlePopRoute();
+            await settle();
+            expect(
+              t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+              section,
+            );
+          }
+        });
+        await mark('$theme/journal-$section');
+      }
+      if (theme == 'light') {
+        previousTheme = store;
+      } else {
+        // The last scene has stopped the recorder before teardown.
+        await motionStep('$route/detach', () => detach(store));
+      }
+    }
+
+    // The recorder is stopped at the final journal callback before timing.
+    for (final theme in ['light', 'dark']) {
+      final mode = theme == 'light' ? 1 : 2;
+      // Isolated decoding and rendering. Fixture construction and encoding
+      // stay outside the timed region. No user preferences or disk are read.
+      SharedPreferences.setMockInitialValues({});
+      final seed = await motionStep('large/$theme/seed', () => AppStore.load());
+      seed.settings
+        ..themeMode = mode
+        ..onboarded = true
+        ..group = '0000'
+        ..followThemeIcon = false
+        ..autoRefresh = false;
+      seed.tasks = List.generate(
+        10000,
+        (i) => Task(id: '$i', text: 'Задание $i', due: DateTime(2030, 1, 1)),
+      );
+      final json = jsonEncode(seed.exportMap());
+      seed.dispose();
+      SharedPreferences.setMockInitialValues({
+        'data_v1': json,
+        'release.checked': DateTime.now().millisecondsSinceEpoch,
+      });
+      late AppStore heavy;
+      late int loaded, first;
+      await motionStep('large/$theme/load-and-render', () async {
+        final clock = Stopwatch()..start();
+        heavy = await AppStore.load();
+        loaded = clock.elapsedMicroseconds;
+        await t.pumpWidget(JournalApp(store: heavy, repo: DemoRepo(heavy)));
+        first = clock.elapsedMicroseconds;
+        expect(heavy.tasks, hasLength(10000));
+        expect(find.byType(NavigationBar), findsOneWidget);
+        await settle();
+      });
+      await mark('$theme/large', {'loadUs': loaded, 'pumpUs': first - loaded});
+      await motionStep('large/$theme/detach', () => detach(heavy));
+    }
+  }, timeout: const Timeout(Duration(minutes: 20)));
+}

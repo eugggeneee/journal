@@ -25,6 +25,7 @@ class CountdownRoll extends StatefulWidget {
     this.opticalWidth,
     this.face,
     this.keepFaceHeight = false,
+    this.minuteWidth,
     this.baselineShift = 0,
   });
   final String value;
@@ -47,6 +48,10 @@ class CountdownRoll extends StatefulWidget {
   /// Only unusually wide readings receive a horizontal fit.
   final bool keepFaceHeight;
 
+  /// Unscaled two-digit lane. A single minute occupies the units column
+  /// instead of leaving an empty digit between the number and its label.
+  final double? minuteWidth;
+
   /// Parent translation inside the fitted slot, in unscaled text units.
   /// Its effective screen distance varies when hours enter or leave.
   final double baselineShift;
@@ -66,11 +71,12 @@ String _at(String s, int column) =>
 class _Axis {
   _Axis(this.from, this.to, this.duration, double velocity, {bool edge = false})
     : _spring = SpringSimulation(
-        SpringDescription.withDampingRatio(
-          mass: 1,
-          stiffness: Motion.level == 1 ? 3800 : (edge ? 126 : 322),
-          ratio: Motion.level == 1 ? 1 : (edge ? .56 : .58),
-        ),
+        (Motion.level == 1
+                ? Motion.digitCalm
+                : edge
+                ? Motion.digitRim
+                : Motion.digit)
+            .description,
         from,
         to,
         velocity,
@@ -192,6 +198,29 @@ class _NumberPose {
   int get hashCode => value.hashCode;
 }
 
+// The settled Text and every in-flight pose share one optical anchor,
+// including the first frame of an interrupted reverse 9 → 10 → 9.
+Alignment _anchorFor(
+  Alignment anchor,
+  int length,
+  double available,
+  double width,
+  double? minuteWidth,
+) {
+  if (length != 1 || minuteWidth == null || available <= width) return anchor;
+  final shift = ((minuteWidth - width) / (available - width)).clamp(0.0, 1.0);
+  return Alignment(anchor.x * (1 - 2 * shift), anchor.y);
+}
+
+// The colon advances half a digit in JournalTimerDigits. Preserve the
+// original cap height through 10:00 on regular phones. A four-digit
+// clock has room for 7/16 of the line height per digit at 390 dp, but
+// a 320 dp pane at large type needs proportional fitting.
+bool _keepHeight(bool keep, String value, Size slot) {
+  if (!keep || !value.contains(':')) return keep;
+  return slot.width >= slot.height * (value.length - .5) * 7 / 16;
+}
+
 class _CountdownRollState extends State<CountdownRoll>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final _clock = AnimationController(vsync: this, value: 1);
@@ -261,7 +290,7 @@ class _CountdownRollState extends State<CountdownRoll>
     final now = _clock.value;
     // Enough physical settling time for the glyph to return to its original
     // baseline and alpha. At this duration the residual error is subpixel.
-    final span = Motion.level == 1 ? Motion.short : Motion.ms(680);
+    final span = Motion.digitTravel;
     final seconds = span.inMicroseconds / Duration.microsecondsPerSecond;
     final next = <int, _Wheel<String>>{};
     final runningFormat = _clock.isAnimating ? _format : null;
@@ -331,10 +360,10 @@ class _CountdownRollState extends State<CountdownRoll>
     );
     final face = widget.face;
     Widget fittedFace() {
-      if (!widget.keepFaceHeight) {
+      if (!_keepHeight(widget.keepFaceHeight, widget.value, face!.size)) {
         return FittedBox(
           fit: BoxFit.scaleDown,
-          alignment: face!.alignment,
+          alignment: face.alignment,
           child: text,
         );
       }
@@ -348,12 +377,18 @@ class _CountdownRollState extends State<CountdownRoll>
         locale: Localizations.maybeLocaleOf(context),
       )..layout();
       final fitted = Size(
-        math.min(measure.width, face!.size.width),
+        math.min(measure.width, face.size.width),
         math.min(measure.height, face.size.height),
       );
       measure.dispose();
       return Align(
-        alignment: face.alignment,
+        alignment: _anchorFor(
+          face.alignment,
+          widget.value.length,
+          face.size.width,
+          fitted.width,
+          widget.minuteWidth,
+        ),
         child: SizedBox.fromSize(
           size: fitted,
           child: FittedBox(fit: BoxFit.fill, child: text),
@@ -368,8 +403,10 @@ class _CountdownRollState extends State<CountdownRoll>
       opticalWidth: face?.size.width ?? widget.opticalWidth,
       alignment: face?.alignment,
       keepFaceHeight: widget.keepFaceHeight,
+      minuteWidth: widget.minuteWidth,
       baselineShift: widget.baselineShift,
       direction: Directionality.of(context),
+      opticalSeparator: face != null && widget.value.contains(':'),
       numericLength: widget.value.length,
       caption: widget.suffix,
       child: face == null
@@ -387,8 +424,10 @@ class _RollingInk extends SingleChildRenderObjectWidget {
     required this.opticalWidth,
     required this.alignment,
     required this.keepFaceHeight,
+    required this.minuteWidth,
     required this.baselineShift,
     required this.direction,
+    required this.opticalSeparator,
     required this.numericLength,
     required this.caption,
     required super.child,
@@ -399,8 +438,10 @@ class _RollingInk extends SingleChildRenderObjectWidget {
   final double? opticalWidth;
   final Alignment? alignment;
   final bool keepFaceHeight;
+  final double? minuteWidth;
   final double baselineShift;
   final TextDirection direction;
+  final bool opticalSeparator;
   final int numericLength;
   final String caption;
   bool get inline => caption.isNotEmpty;
@@ -466,6 +507,9 @@ class _RollBox extends RenderProxyBox {
   }
 
   void _tick() {
+    // Drop outgoing paragraphs at rest instead of holding the previous
+    // minute's full set of masks until the next tick.
+    if (_config.clock.value == 1) _clear();
     if (_config.inline && _config.format != null) markNeedsLayout();
     markNeedsPaint();
   }
@@ -722,6 +766,39 @@ class _RollBox extends RenderProxyBox {
     return mask;
   }
 
+  // JournalTimerDigits has 1000 units per em. The bounds of 0 are
+  // [-66, 789], while the colon's are [-65, 519]. Raise only the two
+  // dots to the optical centre of the numerals. Preserve the font's
+  // tracking, the real text baseline, and the original compact UI font.
+  void _paintFixed(
+    Canvas canvas,
+    RenderParagraph paragraph,
+    String body,
+    int hiddenMask,
+    int length,
+    Offset offset, {
+    bool freeWidth = false,
+  }) {
+    final separator = _config.alignment == null ? -1 : body.indexOf(':');
+    final shift = separator >= 0 && separator < length;
+    final ink = _ink(
+      paragraph,
+      body,
+      shift ? hiddenMask | (1 << separator) : hiddenMask,
+      numericLength: length,
+      freeWidth: freeWidth,
+    );
+    ink.paint(canvas, offset);
+    if (!shift) return;
+    _ink(
+      paragraph,
+      body,
+      ~(1 << separator),
+      numericLength: length,
+      freeWidth: freeWidth,
+    ).paint(canvas, offset.translate(0, -.1345 * ink.height));
+  }
+
   /// Paint one complete numeric pose. When it contains a moving wheel (rapid
   /// 11→10→9, for example), reproduce the exact visible old glyphs instead
   /// of resetting to the previous final numeric string.
@@ -737,14 +814,15 @@ class _RollBox extends RenderProxyBox {
     final body = pose.value + suffix;
     final all = (1 << length) - 1;
     final moving = _maskFor(pose.wheels, length);
-    final stationary = _ink(
+    _paintFixed(
+      canvas,
       paragraph,
       body,
       ~all | moving,
-      numericLength: length,
+      length,
+      offset,
       freeWidth: freeWidth,
     );
-    stationary.paint(canvas, offset);
     for (final e in pose.wheels.entries) {
       final k = length - 1 - e.key, wheel = e.value;
       final (x, lag) = wheel.sample(_config.clock.value);
@@ -758,7 +836,7 @@ class _RollBox extends RenderProxyBox {
           numericLength: length,
           freeWidth: freeWidth,
         );
-        final optical = _glyphBounds(ink, k, offset, stationary.height);
+        final optical = _glyphBounds(ink, k, offset, ink.height);
         _feather(
           canvas,
           optical,
@@ -876,13 +954,20 @@ class _RollBox extends RenderProxyBox {
       }
       final ratio = fit(oldBounds.width) / currentFit;
       final width = oldBounds.width * ratio;
-      final verticalRatio = _config.keepFaceHeight ? 1.0 : ratio;
+      final verticalRatio =
+          _keepHeight(_config.keepFaceHeight, pose.value, size) ? 1.0 : ratio;
       final height = oldBounds.height * verticalRatio;
       // Preserve the fitted horizontal anchor through format reversals.
       final dx = inline
           ? oldBounds.left
           : anchor != null
-          ? anchor.alongSize(Size(size.width - width, 0)).dx
+          ? _anchorFor(
+              anchor,
+              poseLength,
+              size.width,
+              width,
+              _config.minuteWidth,
+            ).alongSize(Size(size.width - width, 0)).dx
           : currentBounds.left +
                 (_config.direction == TextDirection.rtl
                     ? currentWidth - width
@@ -929,9 +1014,9 @@ class _RollBox extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final c = _config;
-    if (c.clock.value >= 1 ||
-        (c.wheels.isEmpty && c.format == null) ||
-        child == null) {
+    final resting =
+        c.clock.value >= 1 || (c.wheels.isEmpty && c.format == null);
+    if (child == null || (resting && !c.opticalSeparator)) {
       super.paint(context, offset);
       return;
     }
@@ -944,8 +1029,8 @@ class _RollBox extends RenderProxyBox {
     final original = paragraph.text.toPlainText();
     final canvas = context.canvas;
     final t = c.clock.value;
-    if (c.format case final format?) {
-      _paintFormat(canvas, paragraph, offset, original, format, t);
+    if (!resting && c.format != null) {
+      _paintFormat(canvas, paragraph, offset, original, c.format!, t);
       return;
     }
     if (c.alignment != null) {
@@ -956,10 +1041,17 @@ class _RollBox extends RenderProxyBox {
       canvas.transform(paragraph.getTransformTo(this).storage);
       offset = Offset.zero;
     }
-    final movingMask = _maskFor(c.wheels, c.numericLength);
-    // Stationary glyphs, colon and suffix are precisely the original Text.
-    _ink(paragraph, original, movingMask).paint(canvas, offset);
-    for (final e in c.wheels.entries) {
+    final wheels = resting ? const <int, _Wheel<String>>{} : c.wheels;
+    final movingMask = _maskFor(wheels, c.numericLength);
+    _paintFixed(
+      canvas,
+      paragraph,
+      original,
+      movingMask,
+      c.numericLength,
+      offset,
+    );
+    for (final e in wheels.entries) {
       final k = c.numericLength - 1 - e.key, wheel = e.value;
       final (x, lag) = wheel.sample(t);
       for (final g in wheel.glyphs.entries) {

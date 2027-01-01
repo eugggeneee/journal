@@ -16,6 +16,7 @@ import signal
 import subprocess
 import sys
 import threading
+from tempfile import TemporaryFile
 import time
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'screenshots'
@@ -45,24 +46,8 @@ def exact_replace(source, old, new):
 
 
 def video_binding(source):
-    source = exact_replace(source, 'void main() {', """// Native video: route tester gestures without flutter_test's crosshair overlay.
-class _JournalVideoBinding extends IntegrationTestWidgetsFlutterBinding {
-  _JournalVideoBinding() {
-    framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
-    shouldPropagateDevicePointerEvents = true;
-  }
-  @override
-  void handlePointerEventForSource(PointerEvent event, {
-    TestBindingEventSource source = TestBindingEventSource.device,
-  }) {
-    super.handlePointerEventForSource(event, source: TestBindingEventSource.device);
-  }
-}
-
-void main() {""")
-    source = exact_replace(source, 'IntegrationTestWidgetsFlutterBinding.ensureInitialized();',
-                           '_JournalVideoBinding();')
-    return source
+    from capture_input import native_input
+    return native_input(source, fully_live=True)
 
 
 def historical_countdown(source, app):
@@ -159,22 +144,7 @@ def reusable(identity, run_id, get=None):
     return {'run':run_id,'id':str(aid),'attempt':str(attempt)}
 
 
-def probe(path, size, rotation=0):
-    """Use actual decoded container timing, never a nominal encoder FPS."""
-    info = json.loads(read('ffprobe','-v','error','-show_streams','-show_format',
-                           '-show_frames','-show_entries',
-                           'stream=codec_type,codec_name,width,height:stream_side_data=rotation:format=duration:frame=best_effort_timestamp_time',
-                           '-of','json',str(path), timeout=180))
-    streams = info.get('streams', [])
-    require(len(streams) == 1 and streams[0].get('codec_type') == 'video', 'Unexpected audio or stream')
-    st = streams[0]
-    rotations=[int(x['rotation']) for x in st.get('side_data_list',[]) if 'rotation' in x]
-    require(len(rotations)<=1 and (rotations[0] if rotations else 0)==rotation and rotation in (-90,0,90), 'Unexpected native playback rotation')
-    encoded=(st.get('width'),st.get('height'))
-    require(st.get('codec_name') == 'h264' and (encoded[::-1] if rotation else encoded) == size,
-            'Wrong video encoding or full display geometry')
-    frames = [float(f['best_effort_timestamp_time']) for f in info.get('frames', [])]
-    duration = float(info['format']['duration'])
+def check_timeline(frames, duration):
     require(len(frames) >= 2 and math.isfinite(duration) and duration > 0 and
             all(math.isfinite(f) for f in frames), 'No usable video frames')
     gaps = [b-a for a,b in zip(frames, frames[1:])]
@@ -182,6 +152,38 @@ def probe(path, size, rotation=0):
             'Non-monotonic/out-of-range frame timestamps')
     require(max(gaps) <= 2 and duration - frames[-1] <= 2 and frames[0] <= 2,
             'Native video contains an excessive timing gap')
+    return max(gaps)
+
+
+def probe(path, size, rotation=0, *, platform=None, codec='h264'):
+    """Use actual decoded container timing, never a nominal encoder FPS."""
+    info = json.loads(read('ffprobe','-v','error','-show_streams','-show_format',
+                           '-show_frames','-show_entries',
+                           'stream=codec_type,codec_name,codec_tag_string,width,height:stream_tags=handler_name:stream_side_data=rotation:format=duration:frame=pts_time,best_effort_timestamp_time',
+                           '-of','json',str(path), timeout=180))
+    streams = info.get('streams', [])
+    videos = [s for s in streams if s.get('codec_type') == 'video']
+    metadata = [s for s in streams if s.get('codec_type') != 'video']
+    require(len(videos) == 1 and (not metadata or (platform == 'android' and len(metadata) == 2
+            and all(s.get('codec_type') == 'data' and s.get('codec_tag_string') == 'mett'
+                    and s.get('tags', {}).get('handler_name') == 'MetadHandle' for s in metadata))),
+            'Unexpected audio or stream')
+    st = videos[0]
+    rotations=[int(x['rotation']) for x in st.get('side_data_list',[]) if 'rotation' in x]
+    require(len(rotations)<=1 and (rotations[0] if rotations else 0)==rotation and rotation in (-90,0,90), 'Unexpected native playback rotation')
+    encoded=(st.get('width'),st.get('height'))
+    require(codec == 'h264' or (platform == 'ios' and codec == 'hevc'), 'Invalid platform codec')
+    require(st.get('codec_name') == codec and (encoded[::-1] if rotation else encoded) == size,
+            'Wrong video encoding or full display geometry')
+    frames = [float(f['best_effort_timestamp_time']) for f in info.get('frames', [])]
+    duration = float(info['format']['duration'])
+    # Presentation order from the decoder. B frames make packet order unsuitable.
+    # best_effort can substitute DTS, hiding an original duplicate PTS.
+    raw = [float(f['pts_time']) for f in info['frames']]
+    max_gap = max(check_timeline(raw, duration), check_timeline(frames, duration))
+    if metadata:
+        from winscope import verify
+        verify(path, frames)
     decoded = subprocess.run(['ffmpeg','-hide_banner','-nostats','-xerror','-i',str(path),
               '-vf','blackdetect=d=2:pix_th=0.05:pic_th=0.99','-an','-f','null','-'],
               text=True, capture_output=True, timeout=240, check=True)
@@ -189,12 +191,42 @@ def probe(path, size, rotation=0):
     return {'width':size[0], 'height':size[1], 'encodedWidth':encoded[0], 'encodedHeight':encoded[1],
             'rotationDegrees':rotation, 'durationSeconds':duration,
             'frames':len(frames), 'measuredFps':round(len(frames)/duration,3),
-            'maxInterframeSeconds':round(max(gaps),6), 'sha256':digest(path), 'bytes':path.stat().st_size}
+            'maxInterframeSeconds':round(max_gap,6), 'sha256':digest(path), 'bytes':path.stat().st_size}
+
+
+def wait_for_first_frame(process, log, timeout=30):
+    # Xcode 12.3 release notes: simctl emits this on stderr once it has
+    # enqueued the first frame. Popen returning cannot prove that.
+    end = time.monotonic() + timeout
+    while True:
+        require(process.poll() is None, 'Simulator recorder exited before first frame')
+        size = os.fstat(log.fileno()).st_size
+        if b'Recording started' in os.pread(log.fileno(), 65536, max(0, size - 65536)):
+            return
+        if time.monotonic() >= end:
+            raise TimeoutError('No simctl first frame notification')
+        time.sleep(.025)
+
+
+def verify_chapter_plan(parts, plan, *, frames=False):
+    require([[s['id'] for s in part['scenes']] for part in parts] == [list(group) for group in plan],
+            'Unexpected planned chapter coverage')
+    if frames:
+        require(all(part['frames'] >= max(3, len(group)) for part, group in zip(parts, plan)),
+                'Planned chapter has too few native frames')
 
 
 class Chapters:
     """Native capture begins at first settled callback; no artificial interpolated frames."""
-    def __init__(self, expected, out, platform, device, size):
+    def __init__(self, expected, out, platform, device, size, *, wait_ios=False, chapter_plan=None):
+        self.chapter_plan = tuple(tuple(group) for group in chapter_plan) if chapter_plan is not None else None
+        self.planned_order = tuple(key for group in self.chapter_plan for key in group) if self.chapter_plan is not None else ()
+        if self.chapter_plan is not None:
+            require(self.chapter_plan and all(len(group) >= 2 for group in self.chapter_plan) and
+                    len(self.planned_order) == len(expected) and set(self.planned_order) == expected,
+                    'Invalid explicit chapter plan')
+        self.wait_ios = wait_ios
+        self.codec = 'h264'
         self.expected, self.out, self.platform, self.device, self.size = expected, out, platform, device, size
         self.seen, self.parts = set(), []
         self.process, self.current = None, None
@@ -207,14 +239,24 @@ class Chapters:
         self.current = {'file':name,'scenes':[],'started':time.monotonic()-self.wall_zero}
         local = self.out / name
         if self.platform == 'ios':
-            cmd = ['xcrun','simctl','io',self.device,'recordVideo','--codec=h264',str(local)]
+            cmd = ['xcrun','simctl','io',self.device,'recordVideo','--codec='+self.codec,str(local)]
         else:
             self.remote = '/data/local/tmp/journal-video-' + name
             # Use a unique process in a newly provisioned disposable AVD.
             cmd = ['adb','-s',self.device,'shell','screenrecord','--size',f'{self.size[0]}x{self.size[1]}',
                    '--bit-rate','12000000','--time-limit','180',self.remote]
-        self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(1.0)
+        if self.platform == 'ios' and self.wait_ios:
+            with TemporaryFile() as log:
+                self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log)
+                wait_for_first_frame(self.process, log)
+            self.current['requested'] = self.current['started']
+            self.current['started'] = time.monotonic() - self.wall_zero
+            self.current['firstFrame'] = 'simctl: Recording started'
+            print('First frame enqueued after',
+                  round(self.current['started'] - self.current['requested'], 3), 's', flush=True)
+        else:
+            self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(1.0)
         require(self.process.poll() is None,'Native recorder did not start')
 
     def stop(self):
@@ -244,19 +286,30 @@ class Chapters:
         self.parts.append(self.current)
         self.current = None
 
+    def mark(self, key):
+        self.current['scenes'].append({'id':key,'wallOffsetSeconds':round(
+            time.monotonic()-self.wall_zero-self.current['started'],3)})
+
     def scene(self, key):
         require(key in self.expected and key not in self.seen, 'Unknown or duplicate scene: '+key)
+        if self.chapter_plan is not None:
+            require(key == self.planned_order[len(self.seen)], 'Unexpected planned scene order')
         if self.process is not None:
             require(self.process.poll() is None,'Native recorder exited during scene')
-            # Split within Android's 180s bound at settled scene boundaries.
-            if time.monotonic()-self.wall_zero-self.current['started'] >= 90:
+            elapsed = time.monotonic()-self.wall_zero-self.current['started']
+            if self.chapter_plan is not None:
+                # Explicit theme tours must not start a new movie after the
+                # final gesture. Fail if the host cannot finish the theme
+                # safely inside screenrecord's existing 180-second limit.
+                require(elapsed < 165, 'Native theme recording exceeded safe chapter duration')
+            elif elapsed >= 90:
                 self.stop()
         if self.process is None:
             self.start()
-        self.current['scenes'].append({'id':key,'wallOffsetSeconds':round(
-            time.monotonic()-self.wall_zero-self.current['started'],3)})
+        self.mark(key)
         self.seen.add(key)
-        if self.seen == self.expected:
+        planned_end = self.chapter_plan is not None and key == self.chapter_plan[len(self.parts)][-1]
+        if planned_end or self.seen == self.expected:
             time.sleep(1.2)
             self.stop()
 
@@ -268,9 +321,11 @@ class Chapters:
             if self.orientation is not None:
                 from video_orientation import normalize
                 part.update(normalize(path,self.orientation))
-            part.update(probe(path,self.size,part.get('rotationDegrees',0)))
+            part.update(probe(path,self.size,part.get('rotationDegrees',0),platform=self.platform,codec=self.codec))
             require(all(0 <= s['wallOffsetSeconds'] <= part['durationSeconds']+1.5 for s in part['scenes']),
                     'Scene timestamp not inside native chapter')
+        if self.chapter_plan is not None:
+            verify_chapter_plan(self.parts, self.chapter_plan, frames=True)
         return self.parts
 
     def abort(self):

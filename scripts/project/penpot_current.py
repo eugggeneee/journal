@@ -136,6 +136,13 @@ def independently_verify(base, base_sha, out, identity, profiles, widget_status,
     return manifest
 
 
+def publication_stamp(meta, release):
+    require(release.get('id') == meta['release_id'] and release.get('tag_name') == meta['tag']
+            and release.get('draft') is False and release.get('prerelease') is (meta['channel'] == 'beta'),
+            'Release publication identity changed')
+    return builder.release_stamp(release.get('published_at'))
+
+
 def run(args):
     require(os.environ.get('GITHUB_REPOSITORY') == REPO, 'Wrong repository')
     require(args.out.parent.is_dir() and not args.out.exists(), 'Atlas output must be new')
@@ -146,9 +153,10 @@ def run(args):
             "Refusing to build an older published Penpot version")
     require(recipe_digest(args.recipe_root, args.recipe) == args.recipe_digest
             and release_key(meta, args.recipe_digest, args.runner) == args.key, 'Capture recipe or key mismatch')
+    published_at = publication_stamp(meta, api(f'releases/tags/{args.tag}'))
     args.out.mkdir()
     widget_run, artifacts = None, {}
-    identity = dict(tag=args.tag, source=args.source, recipe=args.recipe, releaseKey=args.key)
+    identity = dict(tag=args.tag, source=args.source, recipe=args.recipe, releaseKey=args.key, releasePublishedAt=published_at)
     try:
         if widget_status == 'verified':
             widget_run, artifacts = native_files(args.source, args.tag, args.widgets, args.widget_run)
@@ -169,8 +177,7 @@ def run(args):
             require(native.native_receipts(widget_run['id'], args.source, release_tag=args.tag) == (widget_run, artifacts),
                     'Native proof changed during atlas build')
         release = api(f'releases/tags/{args.tag}')
-        require(release['id'] == meta['release_id'] and release['tag_name'] == args.tag,
-                'Release notes source changed')
+        require(publication_stamp(meta, release) == published_at, 'Release publication timestamp changed during build')
         notes_path = args.app / '.github/releases' / (args.tag + '.md')
         notes = notes_path.read_text().strip() if notes_path.is_file() else (release.get('body') or '').strip()
         require(bool(notes), 'Published changelog is required')

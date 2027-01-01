@@ -182,6 +182,53 @@ void main() {
   );
 
   testWidgets(
+    'A delayed native route cannot override a newer manual selection',
+    (t) async {
+      final h = await _Harness.mount(t, 'grades');
+      final native = h.delayNextOpen = Completer<void>();
+      await h.notify('absences');
+      await t.pump();
+      await t.pump();
+      expect(h.delayNextOpen, isNull);
+      await t.tap(find.byType(NavigationDestination).first);
+      await t.pump();
+      expect(h.selected, 0);
+      native.complete();
+      await t.pumpAndSettle();
+      expect(h.selected, 0);
+      await h.open('absences');
+      expect(h.selected, 3);
+      await h.finish();
+    },
+  );
+
+  testWidgets(
+    'Returning to the same tab cannot revive a pending widget action',
+    (t) async {
+      final h = await _Harness.mount(t, 'grades');
+      final old = h.store.cachedSchedule('6312', anchor)!;
+      final reply = h.repo.pending = Completer<DayState>();
+      await h.notify('addMark');
+      await t.pump();
+      await t.pump();
+      for (final index in [3, 2]) {
+        await t.tap(find.byType(NavigationDestination).at(index));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 48));
+        expect(h.selected, index);
+      }
+      reply.complete(DayState(DayStatus.ok, schedule: old));
+      await t.pumpAndSettle();
+      expect(find.text('Новая пометка'), findsNothing);
+      expect(h.navKey.currentState!.canPop(), isFalse);
+      await h.open('addMark');
+      expect(find.text('Новая пометка'), findsOneWidget);
+      expect(h.store.marks, isEmpty);
+      await h.finish();
+    },
+  );
+
+  testWidgets(
     'late action after midnight is aborted and malformed links do not navigate',
     (t) async {
       final h = await _Harness.mount(t, 'grades');
@@ -209,6 +256,7 @@ class _Harness {
   late final _Repo repo = _Repo(store, () => now);
   DateTime now = minskInstant(anchor, 630);
   String? next;
+  Completer<void>? delayNextOpen;
   final navKey = GlobalKey<NavigatorState>();
   int get selected =>
       t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
@@ -250,6 +298,9 @@ class _Harness {
       if (c.method != 'open') return null;
       final r = h.next;
       h.next = null;
+      final gate = h.delayNextOpen;
+      h.delayNextOpen = null;
+      if (gate != null) await gate.future;
       return r;
     });
     addTearDown(() {

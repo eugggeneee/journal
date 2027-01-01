@@ -11,6 +11,7 @@ import '../components/widgets.dart';
 import '../components/shapes.dart';
 import '../inputs/calendar_picker.dart';
 import 'scroll_edges.dart';
+import 'sheet_detents.dart';
 
 export 'scroll_edges.dart' show EdgeFade;
 
@@ -189,7 +190,11 @@ bool popCurrentJournalOverlay<T extends Object?>(
 }
 
 /// На телефоне — модальная шторка снизу, на планшете и ПК — диалог по центру.
-Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
+Future<T?> showAdaptiveSheet<T>(
+  BuildContext context,
+  WidgetBuilder builder, {
+  bool allowDragDismiss = true,
+}) {
   if (_coveredSheetSource(context)) return Future<T?>.value();
   final size = MediaQuery.sizeOf(context);
   final dialog = _usesDialog(size);
@@ -240,13 +245,18 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    enableDrag: false,
+    showDragHandle: false,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 640),
     barrierColor: context.cs.scrim.withValues(alpha: .32),
     sheetAnimationStyle: timing,
-    builder: (context) => _SheetPresentation(
-      dialog: false,
-      child: _opaqueOverlayInputs(context, Builder(builder: builder)),
+    builder: (context) => JournalDetents(
+      allowDragDismiss: allowDragDismiss,
+      child: _SheetPresentation(
+        dialog: false,
+        child: _opaqueOverlayInputs(context, Builder(builder: builder)),
+      ),
     ),
   );
 }
@@ -428,7 +438,13 @@ class _SheetScaffoldState extends State<SheetScaffold> {
         ),
       ),
     );
-    final inlineHeading = scrollHeader && !pinnedLayout;
+    // A fixed heading and action can together exceed the medium detent.
+    // Decide once for both heights. Reparenting as the finger crosses a
+    // threshold would lose the scroll gesture and interrupt text editing.
+    final mediumRoom = size.height * .5 - 52 - safe;
+    final narrowDetent =
+        !wide && (compactTitle || mediumRoom < 154 * textScale);
+    final inlineHeading = (scrollHeader || narrowDetent) && !pinnedLayout;
     final result = EdgeFade(
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -808,7 +824,7 @@ class _PromptDialogState extends State<_PromptDialog> {
 }
 
 /// Подпись выбранной даты: «Сегодня, 31 октября» / «Среда, 28 октября».
-String dayCaption(DateTime d) {
-  final r = relativeDay(d);
+String dayCaption(DateTime d, {DateTime? relativeTo}) {
+  final r = relativeDay(d, relativeTo: relativeTo);
   return '$r, ${shortDate(d)}';
 }

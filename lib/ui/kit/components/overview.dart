@@ -283,6 +283,7 @@ class EntryTile extends StatelessWidget {
     required this.badge,
     required this.title,
     required this.trailing,
+    this.edit,
     this.appear = true,
     this.subtitle = '',
     this.onTap,
@@ -295,6 +296,7 @@ class EntryTile extends StatelessWidget {
   final int index;
   final int count;
   final Widget badge;
+  final Widget? edit;
   final String title;
   final String subtitle;
   final String trailing;
@@ -317,13 +319,25 @@ class EntryTile extends StatelessWidget {
       swipeRightIcon: swipeRightIcon,
       onTap: onTap,
       child: RecordModeRow(
-        child: JournalRow(
-          leading: badge,
-          title: title,
-          subtitle: subtitle,
-          trailing: Text(
-            trailing,
-            style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+        child: Semantics(
+          hint: edit == null ? null : 'Открыть расписание на дату отметки',
+          child: Row(
+            children: [
+              Expanded(
+                child: JournalRow(
+                  leading: badge,
+                  title: title,
+                  subtitle: subtitle,
+                  trailing: Text(
+                    trailing,
+                    style: context.tt.labelLarge?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+              ?edit,
+            ],
           ),
         ),
       ),

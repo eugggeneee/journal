@@ -15,6 +15,7 @@ import '../grades/grades_page.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/navigation_ink.dart';
 import '../kit/animation/tab_switcher.dart';
+import '../kit/animation/tab_journey.dart';
 import '../kit/animation/physical_motion.dart';
 import '../kit/components/fab_scope.dart';
 import '../kit/components/matte_chrome.dart';
@@ -28,6 +29,7 @@ import '../settings/settings_button.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
 import 'scope.dart';
+import 'record_day.dart';
 import 'widget_sync.dart';
 import 'notification_sync.dart';
 import '../../core/dates.dart';
@@ -220,15 +222,34 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (active != _appActive && mounted) setState(() => _appActive = active);
   }
 
-  void _select(int i) {
-    if (i == _tab) return;
+  (int, VoidCallback?)? _recordReturn;
+
+  void _openRecord(RecordDay day, {VoidCallback? restore}) {
+    if (!mounted) return;
+    final origin = _recordReturn ?? (_tab, restore);
+    _widgetSerial++;
+    _sched.jumpTo(day.date, record: day);
     Haptics.selection();
+    setState(() {
+      _recordReturn = origin;
+      _tab = 1;
+    });
+  }
+
+  void _select(int i, {bool haptic = true}) {
+    if (i == _tab) return;
+    _recordReturn = null;
+    // Returning to this tab must not revive an earlier widget request.
+    _widgetSerial++;
+    if (haptic) Haptics.selection();
     setState(() => _tab = i);
   }
 
   /// Открывает день в расписании: например, «Завтра» или день недели с главной.
   void _openDay(DateTime d, {bool week = false}) {
     Haptics.selection();
+    _widgetSerial++;
+    _recordReturn = null;
     _sched.jumpTo(d, week: week);
     if (_tab != 1) setState(() => _tab = 1);
   }
@@ -370,187 +391,189 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       topMode: topMode,
       bottomMode: bottomMode,
       bottomInset: bottomInset,
-      child: page,
+      child: RecordDayScope(open: _openRecord, child: page),
     );
-    return PopScope(
-      canPop: _tab == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        setState(() => _tab = 0);
-      },
-      child: Scaffold(
-        extendBody: underlap,
-        body: Row(
-          children: [
-            if (sideRail)
-              ColoredBox(
-                color:
-                    NavigationRailTheme.of(context).backgroundColor ??
-                    context.cs.surfaceContainerLow,
-                child: SafeArea(
-                  left: !rtl,
-                  right: rtl,
-                  child: _LandscapeRail(
-                    items: _items,
-                    selected: _tab,
-                    onSelected: _select,
-                    duration: reduced ? Duration.zero : Motion.short,
-                  ),
-                ),
-              )
-            else
-              const SizedBox.shrink(),
-            // Screen frames still handle the *opposite* notch. Without this
-            // removal the rail and the page both reserve the leading notch.
-            Expanded(
-              key: const ValueKey('shell-page-area'),
-              child: MediaQuery.removePadding(
-                context: context,
-                removeLeft: sideRail && !rtl,
-                removeRight: sideRail && rtl,
-                child: body,
-              ),
-            ),
-          ],
-        ),
-        bottomNavigationBar: sideRail
-            ? null
-            : MatteChrome(
-                mode: bottomMode,
-                color:
-                    NavigationBarTheme.of(context).backgroundColor ??
-                    context.cs.surfaceContainerLow,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: context.cs.outlineVariant.withValues(alpha: .6),
+    return TabJourney(
+      index: _tab,
+      enabled: !reduced,
+      child: PopScope(
+        canPop: _tab == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          final back = _recordReturn;
+          _select(back?.$1 ?? 0, haptic: false);
+          back?.$2?.call();
+        },
+        child: Scaffold(
+          extendBody: underlap,
+          body: Row(
+            children: [
+              if (sideRail)
+                ColoredBox(
+                  color:
+                      NavigationRailTheme.of(context).backgroundColor ??
+                      context.cs.surfaceContainerLow,
+                  child: SafeArea(
+                    left: !rtl,
+                    right: rtl,
+                    child: _LandscapeRail(
+                      items: _items,
+                      selected: _tab,
+                      onSelected: _select,
+                      duration: reduced ? Duration.zero : Motion.short,
                     ),
-                    Align(
-                      heightFactor: 1,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 840),
-                        child: MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: _navLabelScaleCeiling(context),
-                          child: NavigationInk(
-                            index: _tab,
-                            count: _items.length,
-                            enabled: !reduced,
-                            bar: (start, end, moving) => NavigationBar(
-                              overlayColor:
-                                  reduced || MotionPolicy.levelOf(context) != 0
-                                  ? null
-                                  : WidgetStateProperty.resolveWith(
-                                      (states) =>
-                                          states.contains(WidgetState.pressed)
-                                          ? const Color(0x00000000)
-                                          : null,
-                                    ),
-                              indicatorColor: moving
-                                  ? const Color(0x00000000)
-                                  : null,
-                              key: ValueKey(reduced),
-                              backgroundColor: const Color(0x00000000),
-                              surfaceTintColor: const Color(0x00000000),
-                              animationDuration: reduced
-                                  ? Duration.zero
-                                  : Motion.medium,
-                              selectedIndex: _tab,
-                              onDestinationSelected: _select,
-                              destinations: [
-                                for (var i = 0; i < _items.length; i++)
-                                  NavigationDestination(
-                                    icon: KeyedSubtree(
-                                      key: i == 0
-                                          ? start
-                                          : i == _items.length - 1
-                                          ? end
-                                          : null,
-                                      child: _DestinationGlyph(
-                                        selected: i == _tab,
-                                        idle: _items[i].$1,
-                                        active: _items[i].$2,
-                                        quiet: reduced,
+                  ),
+                )
+              else
+                const SizedBox.shrink(),
+              // Screen frames still handle the *opposite* notch. Without this
+              // removal the rail and the page both reserve the leading notch.
+              Expanded(
+                key: const ValueKey('shell-page-area'),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: sideRail && !rtl,
+                  removeRight: sideRail && rtl,
+                  child: body,
+                ),
+              ),
+            ],
+          ),
+          bottomNavigationBar: sideRail
+              ? null
+              : MatteChrome(
+                  mode: bottomMode,
+                  color:
+                      NavigationBarTheme.of(context).backgroundColor ??
+                      context.cs.surfaceContainerLow,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: context.cs.outlineVariant.withValues(alpha: .6),
+                      ),
+                      Align(
+                        heightFactor: 1,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 840),
+                          child: MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: _navLabelScaleCeiling(context),
+                            child: NavigationInk(
+                              index: _tab,
+                              count: _items.length,
+                              enabled: !reduced,
+                              bar: (start, end, customInk) => NavigationBar(
+                                indicatorColor: customInk
+                                    ? const Color(0x00000000)
+                                    : null,
+                                backgroundColor: const Color(0x00000000),
+                                surfaceTintColor: const Color(0x00000000),
+                                // The custom ink and glyphs already carry the
+                                // transition. Keep native focus nodes mounted
+                                // through changes to the accessibility policy.
+                                animationDuration: Duration.zero,
+                                selectedIndex: _tab,
+                                onDestinationSelected: _select,
+                                destinations: [
+                                  for (var i = 0; i < _items.length; i++)
+                                    _TabLabel(
+                                      index: i,
+                                      child: NavigationDestination(
+                                        icon: KeyedSubtree(
+                                          key: i == 0
+                                              ? start
+                                              : i == _items.length - 1
+                                              ? end
+                                              : null,
+                                          child: _DestinationGlyph(
+                                            index: i,
+                                            selected: i == _tab,
+                                            idle: _items[i].$1,
+                                            active: _items[i].$2,
+                                            quiet: reduced,
+                                          ),
+                                        ),
+                                        label: _items[i].$3,
                                       ),
                                     ),
-                                    label: _items[i].$3,
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-        floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
-        // Постоянный внешний узел: Scaffold не добавляет свою
-        // анимацию появления поверх нашей смены кнопок.
-        floatingActionButton: sideRail
-            ? null
-            : SizedBox(
-                child: reduced
-                    ? _fab(context)
-                    : AnimatedSwitcher(
-                        // Give the destination time to read as the owner of the
-                        // action. The button must not first appear on Home.
-                        duration: Motion.ms(280),
-                        reverseDuration: Motion.ms(145),
-                        switchInCurve: const Interval(
-                          .4,
-                          1,
-                          curve: Motion.effects,
-                        ),
-                        switchOutCurve: Motion.accelerate,
-                        transitionBuilder: (child, animation) {
-                          final scale = Tween<double>(
-                            begin: .965,
-                            end: 1,
-                          ).animate(animation);
-                          return AnimatedBuilder(
-                            animation: animation,
-                            child: FadeTransition(
-                              opacity: animation,
-                              child: ScaleTransition(
-                                alignment: AlignmentDirectional.bottomEnd
-                                    .resolve(Directionality.of(context)),
-                                scale: scale,
-                                child: child,
+          floatingActionButtonAnimator:
+              FloatingActionButtonAnimator.noAnimation,
+          // Постоянный внешний узел: Scaffold не добавляет свою
+          // анимацию появления поверх нашей смены кнопок.
+          floatingActionButton: sideRail
+              ? null
+              : SizedBox(
+                  child: reduced
+                      ? _fab(context)
+                      : AnimatedSwitcher(
+                          // Give the destination time to read as the owner of the
+                          // action. The button must not first appear on Home.
+                          duration: Motion.actionIn,
+                          reverseDuration: Motion.actionOut,
+                          switchInCurve: const Interval(
+                            .4,
+                            1,
+                            curve: Motion.effects,
+                          ),
+                          switchOutCurve: Motion.accelerate,
+                          transitionBuilder: (child, animation) {
+                            final scale = Tween<double>(
+                              begin: .965,
+                              end: 1,
+                            ).animate(animation);
+                            return AnimatedBuilder(
+                              animation: animation,
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  alignment: AlignmentDirectional.bottomEnd
+                                      .resolve(Directionality.of(context)),
+                                  scale: scale,
+                                  child: child,
+                                ),
                               ),
-                            ),
-                            builder: (context, painted) {
-                              final hidden = animation.value < .1;
-                              return ExcludeFocus(
-                                excluding: hidden,
-                                child: ExcludeSemantics(
+                              builder: (context, painted) {
+                                final hidden = animation.value < .1;
+                                return ExcludeFocus(
                                   excluding: hidden,
-                                  child: IgnorePointer(
-                                    ignoring: hidden,
-                                    child: painted,
+                                  child: ExcludeSemantics(
+                                    excluding: hidden,
+                                    child: IgnorePointer(
+                                      ignoring: hidden,
+                                      child: painted,
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: AlignmentDirectional.bottomEnd,
+                            children: [
+                              for (final old in previous)
+                                ExcludeSemantics(
+                                  child: ExcludeFocus(
+                                    child: IgnorePointer(child: old),
                                   ),
                                 ),
-                              );
-                            },
-                          );
-                        },
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: AlignmentDirectional.bottomEnd,
-                          children: [
-                            for (final old in previous)
-                              ExcludeSemantics(
-                                child: ExcludeFocus(
-                                  child: IgnorePointer(child: old),
-                                ),
-                              ),
-                            if (current != null) current,
-                          ],
+                              if (current != null) current,
+                            ],
+                          ),
+                          child: _fab(context),
                         ),
-                        child: _fab(context),
-                      ),
-              ),
+                ),
+        ),
       ),
     );
   }
@@ -617,6 +640,7 @@ class _LandscapeRail extends StatelessWidget {
     final tones = navigationTone(cs);
     final ink = current ? tones.fg : cs.onSurfaceVariant;
     final glyph = _DestinationGlyph(
+      index: index,
       selected: current,
       idle: idle,
       active: active,
@@ -698,10 +722,33 @@ class _LandscapeRail extends StatelessWidget {
   }
 }
 
-/// Сначала контур собирается в залитый символ, затем чуть вытянутая форма
-/// отпускается. Ячейка, подпись, капсула и область нажатия не сдвигаются.
+class _TabLabel extends StatelessWidget {
+  const _TabLabel({required this.index, required this.child});
+  final int index;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final drive = TabJourney.maybeOf(context)!;
+    final theme = NavigationBarTheme.of(context);
+    final normal = theme.labelTextStyle?.resolve({});
+    final selected = theme.labelTextStyle?.resolve({WidgetState.selected});
+    return AnimatedBuilder(
+      animation: drive.channel(index),
+      child: child,
+      builder: (context, destination) {
+        final style = TextStyle.lerp(normal, selected, drive.selection(index));
+        return NavigationBarTheme(
+          data: theme.copyWith(labelTextStyle: WidgetStatePropertyAll(style)),
+          child: destination!,
+        );
+      },
+    );
+  }
+}
+
 class _DestinationGlyph extends StatelessWidget {
   const _DestinationGlyph({
+    required this.index,
     required this.selected,
     required this.idle,
     required this.active,
@@ -709,6 +756,7 @@ class _DestinationGlyph extends StatelessWidget {
     this.size,
   });
 
+  final int index;
   final bool selected;
   final IconData idle;
   final IconData active;
@@ -723,13 +771,13 @@ class _DestinationGlyph extends StatelessWidget {
     Widget glyph(IconData data, Color color) =>
         Icon(data, size: size, color: color);
     if (quiet) return glyph(selected ? active : idle, selected ? to : from);
-    return MotionValue(
-      target: selected ? 1 : 0,
-      speed: MotionSpeed.fast,
-      builder: (context, value, _) {
-        final t = value.clamp(0.0, 1.0).toDouble();
+    final drive = TabJourney.maybeOf(context)!;
+    return AnimatedBuilder(
+      animation: drive.channel(index),
+      builder: (context, _) {
+        final t = drive.selection(index);
         final color = Color.lerp(from, to, t)!;
-        final arc = (4 * value * (1 - value)).clamp(-.25, 1.0).toDouble();
+
         final image = t == 0 || t == 1
             ? glyph(t == 1 ? active : idle, color)
             : Stack(
@@ -747,23 +795,7 @@ class _DestinationGlyph extends StatelessWidget {
                   ),
                 ],
               );
-        if (arc == 0) return image;
-        // A brief lateral compression as the outlined glyph takes ink, then
-        // a soft lift. The foot stays planted; labels and hit areas never
-        // ride the bounce. The shape depends on position, not destination,
-        // so reversing a tap cannot cause a discontinuity.
-        final pressure = arc * (1 - 2 * t);
-        return Transform.translate(
-          offset: Offset(0, -2.85 * arc),
-          transformHitTests: false,
-          child: Transform.scale(
-            alignment: Alignment.bottomCenter,
-            scaleX: 1 - .088 * arc + .18 * pressure,
-            scaleY: 1 + .088 * arc - .18 * pressure,
-            transformHitTests: false,
-            child: image,
-          ),
-        );
+        return image;
       },
     );
   }

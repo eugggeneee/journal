@@ -73,8 +73,12 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                     // Switch ink at the contrast crossover, never interpolate
                     // two opposite foreground/background pairs through gray.
                     final bg = Color.lerp(
-                      cs.surfaceContainer,
-                      selectedTone.bg,
+                      item.enabled
+                          ? cs.surfaceContainer
+                          : cs.surfaceContainerLow,
+                      item.enabled
+                          ? selectedTone.bg
+                          : cs.surfaceContainerHighest,
                       amount.clamp(0.0, 1.0).toDouble(),
                     )!;
                     final luminance = bg.computeLuminance() + .05;
@@ -84,12 +88,17 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                           math.min(luminance, other);
                     }
 
-                    final preferred = amount >= .5
+                    final preferred = item.enabled && amount >= .5
                         ? selectedTone.fg
                         : cs.onSurfaceVariant;
                     final fg = contrast(preferred) >= 4.5
                         ? preferred
                         : onColorFor(bg);
+                    // Чем меньше запас контраста, тем слабее тонировка.
+                    // Рассчитываем её один раз для текущей пары цветов,
+                    // без скачка при пересечении порога во время нажатия.
+                    final tint =
+                        .075 * ((contrast(fg) - 4.5) / 2.5).clamp(0.0, 1.0);
                     final content = Wrap(
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -99,7 +108,10 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                         if (item.icon != null)
                           IconTheme.merge(
                             data: IconThemeData(color: fg, size: 18),
-                            child: item.icon!,
+                            child: _SegmentIcon(
+                              selection: amount,
+                              child: item.icon!,
+                            ),
                           ),
                         if (item.label != null)
                           if (segmentLabels.containsKey(item.value))
@@ -119,6 +131,9 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                           BorderRadius.circular(100),
                           geometry.clamp(-.04, 1.04).toDouble(),
                         )!;
+                        final active =
+                            MotionPolicy.levelOf(context) == 0 &&
+                            !context.reduceMotion;
                         return PressScale.contour(
                           enabled: item.enabled,
                           builder: (context, pressure, child) {
@@ -126,9 +141,6 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                               context,
                               i,
                             );
-                            final active =
-                                MotionPolicy.levelOf(context) == 0 &&
-                                !context.reduceMotion;
                             final flex = active
                                 ? 4 * amount * (1 - amount)
                                 : 0.0;
@@ -148,6 +160,11 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                               )!,
                               pressure,
                             );
+                            final pressed = Color.lerp(
+                              bg,
+                              fg,
+                              tint * pressure.clamp(0.0, 1.0),
+                            )!;
                             return Stack(
                               clipBehavior: Clip.none,
                               children: [
@@ -161,52 +178,56 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                                       decoration: ConnectedBand.fill(
                                         context,
                                         i,
-                                        bg,
+                                        pressed,
                                         contour,
                                       ),
                                     ),
                                   ),
                                 ),
-                                Material(
-                                  type: MaterialType.transparency,
-                                  child: InkWell(
-                                    splashFactory: active
-                                        ? NoSplash.splashFactory
-                                        : null,
-                                    highlightColor: active
-                                        ? const Color(0x00000000)
-                                        : null,
-                                    onTap: item.enabled
-                                        ? () {
-                                            if (!selected) {
-                                              Haptics.selection();
-                                              onChanged(item.value);
-                                            }
-                                          }
-                                        : null,
-                                    borderRadius: contour,
-                                    child: child,
-                                  ),
-                                ),
+                                child!,
                               ],
                             );
                           },
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: minimumHeight,
-                            ),
-                            child: Padding(
-                              padding: const JournalInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 6,
-                              ),
-                              child: Center(
-                                child: DefaultTextStyle(
-                                  textAlign: TextAlign.center,
-                                  style: context.tt.labelLarge!.copyWith(
-                                    color: fg,
+                          // Сдвиг стыка не перестраивает дерево фокуса,
+                          // жестов и текста у каждой соседней кнопки.
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              focusColor: fg.withValues(alpha: .16),
+                              hoverColor: fg.withValues(alpha: .08),
+                              splashFactory: active
+                                  ? NoSplash.splashFactory
+                                  : null,
+                              highlightColor: active
+                                  ? const Color(0x00000000)
+                                  : null,
+                              onTap: item.enabled
+                                  ? () {
+                                      if (!selected) {
+                                        Haptics.selection();
+                                        onChanged(item.value);
+                                      }
+                                    }
+                                  : null,
+                              borderRadius: shape,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: minimumHeight,
+                                ),
+                                child: Padding(
+                                  padding: const JournalInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 6,
                                   ),
-                                  child: content,
+                                  child: Center(
+                                    child: DefaultTextStyle(
+                                      textAlign: TextAlign.center,
+                                      style: context.tt.labelLarge!.copyWith(
+                                        color: fg,
+                                      ),
+                                      child: content,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -253,6 +274,30 @@ class ExpressiveSwitch<T> extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Значок следует фактической нагрузке. Текст, hit target и семантика
+/// не меняют размер, даже если выбор развернулся в середине перехода.
+class _SegmentIcon extends StatelessWidget {
+  const _SegmentIcon({required this.selection, required this.child});
+  final double selection;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = context.dependOnInheritedWidgetOfExactType<ContactInk>();
+    final press = skin?.pressure ?? 0.0;
+    final shear = skin?.shear ?? 0.0;
+    final turn = context.reduceMotion || MotionPolicy.levelOf(context) != 0
+        ? 0.0
+        : 4 * selection * (1 - selection);
+    return Transform.scale(
+      transformHitTests: false,
+      scaleX: 1 + .08 * press + .12 * shear - .07 * turn,
+      scaleY: 1 - .1 * press - .08 * shear + .09 * turn,
+      child: child,
     );
   }
 }

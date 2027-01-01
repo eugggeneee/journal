@@ -3,27 +3,85 @@ import argparse
 import hashlib
 import json
 import os
+import re
+from uuid import UUID
 from pathlib import Path
 import shutil
 import signal
 import subprocess
 import sys
 import time
+from tempfile import TemporaryFile
 
 
 def bounded(seconds, args):
     print(f'[{time.strftime("%H:%M:%S")}] deadline={seconds}s: {args[0]}',file=sys.stderr,flush=True)
-    proc=subprocess.Popen(args,start_new_session=True)
-    try:
-        return proc.wait(timeout=seconds)
-    except subprocess.TimeoutExpired:
-        # Only the process group created for this one disposable CI command.
-        os.killpg(proc.pid,signal.SIGTERM)
-        try:proc.wait(timeout=5)
+    # A stalled simulator child must not inherit the workflow's tee or the
+    # shell's command-substitution pipe. Replay only bytes already produced.
+    with TemporaryFile() as output, TemporaryFile() as error:
+        proc = subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL,
+                                stdout=output, stderr=error)
+        try:
+            return proc.wait(timeout=seconds)
         except subprocess.TimeoutExpired:
-            os.killpg(proc.pid,signal.SIGKILL);proc.wait()
-        print(f'::error::Timed out after {seconds}s: {args[0]}',file=sys.stderr,flush=True)
-        return 124
+            print(f'::error::Timed out after {seconds}s: {args[0]}', file=sys.stderr, flush=True)
+            for sig, grace in ((signal.SIGTERM, 4), (signal.SIGKILL, 1)):
+                if proc.poll() is not None:
+                    break
+                try:
+                    os.killpg(proc.pid, sig)
+                except ProcessLookupError:
+                    break
+                except PermissionError:
+                    print(f'Cleanup denied: {sig.name} for child group {proc.pid}',
+                          file=sys.stderr, flush=True)
+                    break
+                try:
+                    proc.wait(timeout=grace)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            return 124
+        finally:
+            for log, stream in ((output, sys.stdout), (error, sys.stderr)):
+                pos, stop = 0, os.fstat(log.fileno()).st_size
+                while pos < stop:
+                    chunk = os.pread(log.fileno(), min(65536, stop-pos), pos)
+                    if not chunk:
+                        break
+                    stream.buffer.write(chunk)
+                    pos += len(chunk)
+                stream.flush()
+
+
+def session_container(inventory, udid, token, launched, deadline=40):
+    """Only match the one boot inventory device and the newly launched process."""
+    if str(UUID(token)) != token or str(UUID(udid)).lower() != udid.lower():
+        raise ValueError('Invalid iPad session identity')
+    pid = re.fullmatch(r'org\.journalqa\.widgets\.v2: ([1-9][0-9]*)', launched.strip())
+    if not pid:
+        raise ValueError('Missing simulator launch PID')
+    device, = [d for runtime, devices in inventory['devices'].items() if '.iOS-27-' in runtime
+               for d in devices if d.get('udid') == udid and d['name'].startswith('iPad') and d.get('isAvailable')]
+    data = Path(device['dataPath']).resolve(strict=True)
+    if data.name != 'data' or data.parent.name != udid:
+        raise ValueError('Simulator data path mismatch')
+    root = data/'Containers/Data/Application'
+    if root.resolve(strict=True) != root:
+        raise ValueError('Unexpected simulator application root')
+    end = time.monotonic() + deadline
+    while True:
+        # Only inspect a non-reusable filename on the dedicated CI simulator.
+        found = list(root.glob('*/Documents/journal-' + token))
+        if found:
+            marker, = found
+            if (marker.resolve(strict=True) != marker or not marker.is_file()
+                    or marker.stat().st_size > 12 or marker.read_text() != pid.group(1)):
+                raise ValueError('Wrong native session marker')
+            return marker.parent.parent
+        if time.monotonic() >= end:
+            raise TimeoutError('No matching iPad probe marker')
+        time.sleep(.25)
 
 
 def sync_progress(src, dst, timeout, idle):
@@ -130,6 +188,8 @@ def preview(folder,revision):
 if __name__=='__main__':
     args=sys.argv[1:]
     if args[0]=='bounded':sys.exit(bounded(int(args[1]),args[2:]))
-    if args[0]=='watch':sync_progress(Path(args[1]),Path(args[2]),int(args[3]),int(args[4]))
+    if args[0]=='session':
+        print(session_container(json.loads(Path(args[1]).read_text()), args[2], args[3], Path(args[4]).read_text()))
+    elif args[0]=='watch':sync_progress(Path(args[1]),Path(args[2]),int(args[3]),int(args[4]))
     elif args[0]=='preview':preview(Path(args[1]),args[2])
     else:raise SystemExit('Unknown supervision action')

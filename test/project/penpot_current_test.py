@@ -1,4 +1,5 @@
 """Current-only builder regression: synthetic PNG fixtures, never native evidence."""
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -53,6 +54,46 @@ class CurrentAtlasTest(unittest.TestCase):
         with zipfile.ZipFile(self.out/'current.penpot') as z:
             self.assertNotIn('objects/archive.bin', z.namelist())
             self.assertEqual(sum('/pages/' in n and n.count('/') == 3 for n in z.namelist()), 19)
+
+    def test_identical_released_inputs_produce_identical_atlas_and_manifest(self):
+        # Synthetic fixtures only. Two replay times, unchanged published release
+        # and identical PNG evidence. Neither local clock may enter media records.
+        from datetime import datetime, timezone
+
+        class Clock(datetime):
+            day = 1
+
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2032, 1, cls.day, tzinfo=timezone.utc)
+
+        self.fixture.identity["releasePublishedAt"] = "2026-12-30T01:02:03Z"
+        with patch.object(builder, "datetime", Clock):
+            self.build()
+            atlas = (self.out / 'current.penpot').read_bytes()
+            captures = (self.out / 'captures.json').read_bytes()
+            self.out = self.fixture.root / "replay"
+            self.out.mkdir()
+            Clock.day = 2
+            self.build()
+        self.assertEqual(builder.digest(self.out / 'current.penpot'),
+                         hashlib.sha256(atlas).hexdigest())
+        self.assertTrue(atlas == (self.out / 'current.penpot').read_bytes())
+        self.assertTrue(captures == (self.out / 'captures.json').read_bytes())
+        with zipfile.ZipFile(self.out / 'current.penpot') as result:
+            stamps = {json.loads(result.read(n))["createdAt"] for n in result.namelist()
+                      if "/media/" in n and n.endswith(".json")}
+        self.assertEqual(stamps, {"2026-12-30T01:02:03Z"})
+
+    def test_publication_stamp_requires_the_actual_published_release(self):
+        meta = dict(tag="v1.1.1-beta.99", channel="beta", release_id=42)
+        release = dict(id=42, tag_name=meta["tag"], draft=False, prerelease=True, published_at="2026-12-30T01:02:03Z")
+        self.assertEqual(current.publication_stamp(meta, release), release["published_at"])
+        for update in ({"id": 43}, {"tag_name": "v1.1.1"}, {"draft": True}, {"prerelease": False},
+                       {"published_at": None}, {"published_at": "2026-02-31T12:00:00Z"},
+                       {"published_at": "2026-12-31T01:00:00"}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                current.publication_stamp(meta, release | update)
 
     def test_pinned_stable_has_only_actual_profile_inventory(self):
         m, *_ = self.build(legacy=True)

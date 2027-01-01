@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'contact_drive.dart';
 import 'motion.dart';
-import 'physical_motion.dart';
 import 'reveal.dart';
 
 /// Стык принадлежит обеим кнопкам. Двигается только граница краски.
@@ -57,7 +56,7 @@ class ConnectedBand extends StatefulWidget {
     final bias = (skin?.bias ?? 0) + (rtl ? -1 : 1) * (end + start) / 32;
     final scaler = MediaQuery.textScalerOf(context).scale(14) / 14;
     final load =
-        (.88 * push + .85 * shear + .34 * strain) / math.max(1.0, scaler);
+        (.39 * push + 1.08 * shear + .15 * strain) / math.max(1.0, scaler);
     if (load == 0) return BoxDecoration(color: color, borderRadius: border);
     // Opposed top and bottom curves give back the extra width. The
     // adjacent tile receives a smaller echo at its shared shoulder.
@@ -110,6 +109,7 @@ class ConnectedBand extends StatefulWidget {
 class _ConnectedBandState extends State<ConnectedBand>
     with TickerProviderStateMixin {
   final List<ContactDrive> _load = [];
+  final List<ContactDrive> _choice = [];
   late Listenable _changes;
 
   @override
@@ -119,19 +119,25 @@ class _ConnectedBandState extends State<ConnectedBand>
   }
 
   void _allocate() {
-    for (final drive in _load) {
+    for (final drive in _load.followedBy(_choice)) {
       drive.dispose();
     }
     _load.clear();
+    _choice.clear();
     for (var i = 0; i < widget.available.length; i++) {
       _load.add(ContactDrive(this));
+      if (widget.selected >= 0) {
+        _choice.add(
+          ContactDrive(this)..resetContact(selected: widget.selected == i),
+        );
+      }
     }
-    _changes = Listenable.merge(_load.toList());
+    _changes = Listenable.merge([..._load, ..._choice]);
   }
 
   @override
   void dispose() {
-    for (final drive in _load) {
+    for (final drive in _load.followedBy(_choice)) {
       drive.dispose();
     }
     super.dispose();
@@ -153,6 +159,9 @@ class _ConnectedBandState extends State<ConnectedBand>
     for (final drive in _load) {
       drive.resetContact();
     }
+    for (final (i, drive) in _choice.indexed) {
+      drive.resetContact(selected: widget.selected == i);
+    }
   }
 
   @override
@@ -164,11 +173,28 @@ class _ConnectedBandState extends State<ConnectedBand>
   @override
   void didUpdateWidget(ConnectedBand oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.available.length != oldWidget.available.length) _allocate();
-    if (widget.extent != oldWidget.extent ||
-        widget.available.length != oldWidget.available.length ||
-        (_pressed >= 0 && !widget.available[_pressed]))
+    if (widget.available.length != oldWidget.available.length ||
+        (widget.selected < 0) != (oldWidget.selected < 0)) {
+      _allocate();
+      _pointer = null;
+      _pressed = -1;
+      return;
+    }
+    if (!_enabled ||
+        widget.extent != oldWidget.extent ||
+        (_pressed >= 0 && !widget.available[_pressed])) {
       _reset();
+      return;
+    }
+    if (widget.selected != oldWidget.selected) {
+      for (final (i, drive) in _choice.indexed) {
+        if (widget.selected == i) {
+          drive.press();
+        } else if (oldWidget.selected == i) {
+          drive.release(cancelled: true);
+        }
+      }
+    }
   }
 
   void _release(PointerEvent e) {
@@ -184,56 +210,37 @@ class _ConnectedBandState extends State<ConnectedBand>
     final active = _enabled;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    // От края вся ширина уходит внутрь, в середине делится пополам.
+    // 15% при обычном размере, меньше при крупном тексте и на планшете.
     final reach =
-        math.min(23.0, widget.extent * (n == 2 ? .14 : .082)) /
+        math.min(24.0, widget.extent * Motion.groupExpansion) /
         math.max(1.0, scale);
-    Widget joint(int i, List<double> offsets) {
-      if (i >= n)
-        return AnimatedBuilder(
-          animation: _changes,
-          child: widget.child,
-          builder: (_, child) {
-            final positions = <double>[0];
-            double push(int k, {bool distant = false}) =>
-                (distant ? _load[k].core : _load[k].value) *
-                (n > 2 && (k == 0 || k == n - 1) ? 1.53 : 1);
-            // The second neighbour also yields when an outside cap is held.
-            for (int j = 1; j < n; j++) {
-              final wave =
-                  push(j - 1) -
-                  push(j) +
-                  .32 *
-                      ((j >= 2 ? push(j - 2, distant: true) : 0) -
-                          (j + 1 < n ? push(j + 1, distant: true) : 0));
-              final d = offsets[j] + wave;
-              positions.add(
-                active ? reach * 1.22 * d / (1 + .22 * d.abs()) : 0,
-              );
-            }
-            return _Edges(offsets: [...positions, 0], child: child!);
-          },
-        );
-      double side(int index) => index == i - 1
-          ? 1
-          : index == i
-          ? -1
-          : 0;
-      final choice = side(widget.selected);
-      // Быстрая кромка под пальцем и более тяжёлая основа выбора.
-      // При смене цели оба координатных канала сохраняют скорость.
-      return MotionValue(
-        enabled: active,
-        target: .72 * choice,
-        speed: MotionSpeed.fast,
-        builder: (_, front, _) => MotionValue(
-          enabled: active,
-          target: .72 * choice,
-          speed: MotionSpeed.slow,
-          builder: (_, body, _) {
-            return joint(i + 1, [...offsets, front - body]);
-          },
-        ),
-      );
+
+    // Снимаем все стыки за один проход. Касание и выбор независимы,
+    // кинетика выбора затухает сама после выравнивания обоих плеч.
+    List<double> positions() {
+      if (!active || n < 2) return List.filled(n + 1, 0.0);
+      double push(int i) {
+        final outside = i == 0 || i == n - 1;
+        final pressure = _load[i].value * (outside ? 1 : .5);
+        return pressure + (_choice.isEmpty ? 0 : .38 * _choice[i].shear);
+      }
+
+      final offsets = <double>[0];
+      var previous = push(0);
+      for (int j = 1; j < n; j++) {
+        final next = push(j);
+        final echo =
+            .27 *
+            ((j >= 2 ? _load[j - 2].core : 0) -
+                (j + 1 < n ? _load[j + 1].core : 0));
+        final d = previous - next + echo;
+        // Мягко ограничиваем повторные импульсы за пределами одного нажатия.
+        final extra = math.max(0.0, d.abs() - 1);
+        offsets.add(reach * (d - d.sign * extra * extra / (extra + .16)));
+        previous = next;
+      }
+      return offsets..add(0);
     }
 
     return Listener(
@@ -257,7 +264,11 @@ class _ConnectedBandState extends State<ConnectedBand>
       },
       onPointerCancel: _release,
       onPointerUp: _release,
-      child: joint(1, const [0]),
+      child: AnimatedBuilder(
+        animation: _changes,
+        child: widget.child,
+        builder: (_, child) => _Edges(offsets: positions(), child: child!),
+      ),
     );
   }
 }

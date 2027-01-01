@@ -57,6 +57,10 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - if: matrix.group == 0
         run: flutter analyze
+      - name: Реальная регрессия жестов и кадров нативной галереи
+        if: matrix.group == 0
+        timeout-minutes: 5
+        run: python3 scripts/screenshots/capture_input_live_probe.py
       - name: Выполнить группу тестов
         run: |
           if test -f scripts/project/test_groups.py; then

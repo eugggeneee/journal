@@ -88,8 +88,9 @@ mixin VisibleClock<T extends StatefulWidget> on State<T> {
       _clockTimer ??= Timer(interval, () {
         _clockTimer = null;
         if (!mounted || !_clockRunning) return;
-        onVisibleClock(visibleClockNow(), resumed: false);
-        _reconcileClock();
+        // Отображаемое время и оставшийся до границы минуты интервал
+        // должны относиться к одному замеру, в том числе в полночь.
+        _reconcileClock(resample: true);
       });
     }
   }

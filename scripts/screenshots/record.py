@@ -154,7 +154,11 @@ if __name__ == '__main__':
     parser.add_argument('--landscape', action='store_true')
     parser.add_argument('--profile', choices=PROFILES, help='Capture one landscape model without reshooting portrait')
     args = parser.parse_args()
+    from app_supplement_identity import shard
+    from capture_input import prepare_gallery_input
     if not args.profile:
+        if shard() is None:
+            prepare_gallery_input(args.app / 'integration_test/journal_screens_test.dart')
         capture(args.app.resolve(), args.output.resolve())
 
     if args.landscape or args.profile:
@@ -164,6 +168,7 @@ if __name__ == '__main__':
 
         shutil.copyfile(Path(__file__).with_name('landscape.dart.in'),
                         app / 'integration_test/journal_landscape_test.dart')
+        prepare_gallery_input(app / 'integration_test/journal_landscape_test.dart')
         # Startup must permit rotation for iPhone, and iPad must be full screen
         # for the UIKit orientation API. Only adjust the capture checkout.
         config = app / 'ios/Runner/Info.plist'

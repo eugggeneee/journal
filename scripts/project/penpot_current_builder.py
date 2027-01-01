@@ -1,7 +1,7 @@
 """Build only an exact current native app/widget document from format metadata."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 import hashlib
 import importlib
 import json
@@ -55,6 +55,14 @@ def verified_inputs(app, recipe_root, root, tag, source, recipe, key, *, expecte
     return loaded,receipts
 
 
+def release_stamp(value):
+    """The logical media creation date is the exact release publication, not capture or rebuild time."""
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value):
+        raise ValueError("Exact UTC release publication timestamp required")
+    datetime.fromisoformat(value)  # Reject impossible calendar dates, not only malformed text.
+    return value
+
+
 def build_current(base: Path, output: Path, manifest_output: Path, captures, receipts,
            identity: dict, *, widget_rows, widget_receipts, expected_sha: str,
            expected_tag, expected_source, profiles=PROFILES, widget_status="verified"):
@@ -102,7 +110,7 @@ def build_current(base: Path, output: Path, manifest_output: Path, captures, rec
               "profileCoverage":list(profiles),"widgetStatus":widget_status}
     if no_widgets:
         manifest["widgetEvidence"]="not applicable: exact stable v1.1.0 source contains no system widget implementation"
-    created_at=datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z")
+    created_at=release_stamp(identity.get("releasePublishedAt"))
     if no_widgets:
         new_pages, all_shapes, widget_images, pending_media, pending_objects = [], {}, [], {}, {}
         page_content = []

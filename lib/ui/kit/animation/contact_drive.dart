@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
+
 /// Contact is an event, not a boolean sampled once per frame. A tap which
 /// starts and ends inside one vsync still transfers momentum to the skin.
 class ContactDrive extends AnimationController {
@@ -43,7 +45,7 @@ class ContactDrive extends AnimationController {
 
   void release({required bool cancelled}) {
     // Account only for the part of the press not already in flight.
-    final delivered = value + math.max(0.0, velocity) / 37;
+    final delivered = value + math.max(0.0, velocity) / Motion.contact.omega;
     final missing = cancelled ? 0.0 : (1 - delivered).clamp(0.0, 1.0);
     if (missing == 0 &&
         value == 0 &&
@@ -58,9 +60,13 @@ class ContactDrive extends AnimationController {
     _fly(0, missing);
   }
 
-  void resetContact() {
-    _core = _bias = null;
-    if (isAnimating || value != 0) value = 0;
+  /// Обе координаты совпадают при первом показе или выключении анимации.
+  void resetContact({bool selected = false}) {
+    _strike = 0;
+    _bias = null;
+    _core = selected ? _Mode(1, 0, 1, 0, heavy: true) : null;
+    final target = selected ? 1.0 : 0.0;
+    if (isAnimating || value != target) value = target;
   }
 }
 
@@ -81,19 +87,12 @@ class _ContactFlight extends Simulation {
 class _Mode extends Simulation {
   _Mode(this.x0, this.v0, this.goal, this.load, {this.heavy = false})
     : spring = SpringSimulation(
-        SpringDescription.withDampingRatio(
-          mass: 1,
-          stiffness: heavy
-              ? 576
-              : goal != 0
-              ? 1369
-              : 900,
-          ratio: heavy
-              ? .68
-              : goal != 0
-              ? .69
-              : .61,
-        ),
+        (heavy
+                ? Motion.shoulder
+                : goal != 0
+                ? Motion.contact
+                : Motion.recoil)
+            .description,
         x0,
         goal,
         v0,

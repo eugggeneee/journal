@@ -11,6 +11,7 @@ import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
+import 'package:journal/ui/app/record_day.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/day_metrics.dart';
 import 'package:journal/ui/absences/absence_limit.dart';
@@ -161,6 +162,61 @@ void main() {
     store: store,
     header: (fg, _) => Text('Среда, 18 ноября', style: TextStyle(color: fg)),
     onOpenDay: () {},
+  );
+
+  testWidgets(
+    'Автовыбор пропуска проверяет предмет заново при смене расписания',
+    (t) async {
+      final day = DateTime(2023, 3, 1);
+      final link = RecordDay(
+        day,
+        absence: Absence(
+          id: 'a',
+          date: day,
+          lesson: 3,
+          subject: 'История',
+          hours: 2,
+        ),
+      );
+      final row = find.byKey(const ValueKey('pult-row-3'));
+      bool open() => t
+          .widget<Semantics>(
+            find.ancestor(of: row, matching: find.byType(Semantics)).first,
+          )
+          .properties
+          .expanded!;
+      Future<void> update(List<LessonSlot> items, RecordDay? record) => screen(
+        t,
+        DayTimeline(
+          date: day,
+          slots: items,
+          store: store,
+          now: now,
+          record: record,
+        ),
+      );
+      final changed = [
+        slots.first,
+        const LessonSlot(
+          number: 3,
+          entries: [LessonEntry(subject: 'Химия', room: '', teacher: '')],
+        ),
+      ];
+      await update(slots, link);
+      expect(open(), isTrue);
+      await update(changed, link);
+      expect(open(), isFalse);
+      await update(slots, link);
+      expect(open(), isTrue);
+      await update(slots, RecordDay(day));
+      expect(open(), isFalse);
+      await update(slots, link);
+      await t.tap(row);
+      await t.pumpAndSettle();
+      expect(open(), isFalse);
+      await update(slots, link);
+      expect(open(), isFalse);
+    },
   );
 
   testWidgets('A17: устаревший пропуск не блокирует выбор', (tester) async {
@@ -407,7 +463,7 @@ void main() {
   );
 
   testWidgets(
-    'первый шаг: колокольчик на оси точно по центру, шкала в краях кнопки',
+    'первый шаг: колокольчик на оси точно по центру, единая кнопка без шкалы',
     (tester) async {
       store.settings.group = '';
       await screen(
@@ -422,14 +478,11 @@ void main() {
       final next = tester.getRect(
         find.widgetWithText(FilledButton, 'Продолжить'),
       );
-      final progress = tester.getRect(
-        find.byKey(const ValueKey('start-progress')),
-      );
-      expect(progress.left, next.left);
-      expect(progress.right, next.right);
-      expect(progress.left, 16);
-      expect(progress.right, 386);
+      expect(find.byKey(const ValueKey('start-progress')), findsNothing);
       expect(find.bySemanticsLabel('Шаг 1 из 6'), findsOneWidget);
+      expect(next.left, 16);
+      expect(next.right, 386);
+      expect(next.height, 56);
     },
   );
 

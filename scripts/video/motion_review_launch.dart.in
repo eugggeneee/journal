@@ -1,0 +1,110 @@
+// Separate debug target. Run the real main and observe its first enabled CTA.
+// No fixture, mock preferences, network redirection, or production source edits.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/rendering.dart';
+import 'package:journal/main.dart' as app;
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  final watch = Stopwatch()..start();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final probe = _LaunchProbe(watch, binding);
+  binding.addObserver(probe);
+  binding.addPostFrameCallback(probe.observe);
+  unawaited(app.main());
+}
+
+class _LaunchProbe extends WidgetsBindingObserver {
+  _LaunchProbe(this.watch, this.binding);
+
+  final Stopwatch watch;
+  final WidgetsBinding binding;
+  String? pending = 'cold';
+  int pausedUs = 0;
+  int phaseStartedUs = 0;
+  bool complete = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (pending != null || complete) return;
+    if (state == AppLifecycleState.paused) {
+      pausedUs = watch.elapsedMicroseconds;
+    } else if (state == AppLifecycleState.resumed && pausedUs > 0) {
+      pending = 'resume';
+      phaseStartedUs = watch.elapsedMicroseconds;
+      binding.addPostFrameCallback(observe);
+      binding.scheduleFrame();
+    }
+  }
+
+  void observe(Duration _) {
+    if (pending == null) return;
+    if (watch.elapsedMicroseconds - phaseStartedUs >
+        const Duration(seconds: 50).inMicroseconds) {
+      throw StateError('No enabled, laid-out onboarding action');
+    }
+    bool ready = false;
+    void visit(Element element) {
+      if (ready) return;
+      final widget = element.widget;
+      if (widget is FilledButton &&
+          widget.key == const ValueKey('onboarding-primary') &&
+          widget.onPressed != null) {
+        final box = element.findRenderObject();
+        if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
+          final hit = HitTestResult();
+          final center = box.localToGlobal(box.size.center(Offset.zero));
+          binding.hitTestInView(hit, center, View.of(element).viewId);
+          ready = hit.path.any((entry) => entry.target == box);
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    binding.rootElement?.visitChildren(visit);
+    if (!ready) {
+      binding.addPostFrameCallback(observe);
+      return;
+    }
+    final action = pending!;
+    final us = watch.elapsedMicroseconds;
+    pending = null;
+    if (action == 'resume') {
+      complete = true;
+      binding.removeObserver(this);
+    }
+    unawaited(send(action, us));
+  }
+
+  Future<void> send(String action, int time) async {
+    await binding.waitUntilFirstFrameRasterized;
+    final http = HttpClient();
+    try {
+      final request = await http.postUrl(
+        Uri.http('127.0.0.1:8765', '/launch/$action'),
+      );
+      final data = utf8.encode(
+        jsonEncode({
+          'entryUs': time,
+          'afterFirstRasterUs': watch.elapsedMicroseconds,
+          'rss': ProcessInfo.currentRss,
+          'pid': pid,
+          'pausedUs': pausedUs,
+          'resumedUs': phaseStartedUs,
+        }),
+      );
+      request.contentLength = data.length;
+      request.add(data);
+      final response = await request.close().timeout(
+        const Duration(seconds: 10),
+      );
+      await response.drain<void>();
+      if (response.statusCode != 204) throw StateError('Launch witness failed');
+    } finally {
+      http.close(force: true);
+    }
+  }
+}

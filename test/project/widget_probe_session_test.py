@@ -37,7 +37,7 @@ class NativeProbeSessionTests(unittest.TestCase):
         pool=self.compact.index('autoreleasepool{()->NativeCaseOutcomein',loop)
         renderer=self.compact.index('let renderer=ImageRenderer(content:picture)'.replace(' ',''),pool)
         reset=self.compact.index('JournalRegionAudit.shared.reset()',renderer)
-        raster=self.compact.index('letpng=image?.pngData()',reset)
+        raster=self.compact.index('varpng=image?.pngData()',reset)
         layout=self.compact.index('layoutProof=tryvalidateLayout(',raster)
         rail=self.compact.index('incorrectnativecompactrail',layout)
         retry=self.compact.index('ifpng==nil,attempt==1,actualWidth==c.width,actualHeight==c.height,layoutProof!=nil,errors.isEmpty{return.retryPNG}',rail)
@@ -59,6 +59,27 @@ class NativeProbeSessionTests(unittest.TestCase):
         self.assertIn('renderAttempts:attempt',self.compact[accept:decision])
         self.assertEqual(self.source.count('return .retryPNG'),1)
         self.assertEqual(self.source.count('ImageRenderer(content:picture)'),1)
+
+    def test_png_recovery_encodes_the_same_capture_and_preserves_every_gate(self):
+        capture=self.compact.index('letimage=renderer.uiImage')
+        layout=self.compact.index('incorrectnativecompactrail',capture)
+        attempt=self.compact.index('ifpng==nil,actualWidth==c.width,actualHeight==c.height,layoutProof!=nil,errors.isEmpty{',layout)
+        call=self.compact.index('encodeCapturedPNG(image,pixelWidth:2*c.width,pixelHeight:2*c.height)',attempt)
+        retry=self.compact.index('ifpng==nil,attempt==1',call)
+        self.assertLess(capture,layout)
+        self.assertLess(call,retry)
+        encoder=self.compact.split('privatefuncencodeCapturedPNG(',1)[1].split('privateenumNativeCaseOutcome',1)[0]
+        self.assertIn('guardletbitmap=image.cgImageelse{return(nil,',encoder)
+        self.assertIn('guardimage.imageOrientation==.up,bitmap.width==pixelWidth,bitmap.height==pixelHeight',encoder)
+        self.assertIn('CGImageDestinationAddImage(destination,bitmap,nil)',encoder)
+        self.assertIn('guardCGImageDestinationFinalize(destination)else',encoder)
+        self.assertIn('CGImageSourceGetCount(source)==1',encoder)
+        self.assertIn('CGImageSourceCreateImageAtIndex(source,0,nil)',encoder)
+        self.assertIn('decoded.width==bitmap.width,decoded.height==bitmap.height',encoder)
+        self.assertNotIn('ImageRenderer(',encoder)
+        self.assertNotIn('CGContext(',encoder)
+        self.assertNotIn('UIGraphics',encoder)
+        self.assertIn('pngEncoding:pngEncoding,pngDiagnostic:pngDiagnostic',self.compact)
 
     def test_only_successful_cases_receive_rows_and_full_failure_is_terminal(self):
         # Actual checks execute on-device; this structural assertion prevents

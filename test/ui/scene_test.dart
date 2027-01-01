@@ -10,6 +10,23 @@ void main() {
     addTearDown(() => Motion.level = level);
   });
 
+  test('Свободные формы пружинят и останавливаются без излома', () {
+    for (final curve in [Motion.unfurl, Motion.spring]) {
+      const step = .0001;
+      expect(curve.transform(step) / step, closeTo(0, .01));
+      expect((1 - curve.transform(1 - step)) / step, closeTo(0, .01));
+      final samples = List.generate(121, (i) => curve.transform(i / 120));
+      expect(
+        samples.reduce((a, b) => a > b ? a : b),
+        inExclusiveRange(1.01, 1.16),
+      );
+    }
+    Motion.level = 1;
+    for (var frame = 1; frame <= 120; frame++) {
+      expect(Motion.spring.transform(frame / 120), inInclusiveRange(0, 1));
+    }
+  });
+
   int taps = 0;
   Widget scene(int revision, {bool reduced = false, bool visible = true}) =>
       Directionality(

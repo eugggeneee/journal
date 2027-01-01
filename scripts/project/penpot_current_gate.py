@@ -238,6 +238,7 @@ def verify_current_archive(target, manifest, app_rows, widget_rows, *, base, bas
             require(fill.get("id") == mid and fill.get("keepAspectRatio") is True
                     and fill.get("mtype") == "image/png" and (fill.get("width"), fill.get("height")) == dim
                     and media.get("id") == mid and media.get("mediaId") == oid and media.get("mtype") == "image/png"
+                    and media.get("createdAt") == manifest["identity"]["releasePublishedAt"]
                     and (media.get("width"), media.get("height")) == dim and obj.get("id") == oid
                     and obj.get("contentType") == "image/png" and obj.get("size") == new.getinfo(png_path).file_size,
                     "Image/media/object binding mismatch")
