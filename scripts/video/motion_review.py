@@ -639,13 +639,13 @@ def capture(app, out, platform, changed):
         from app_ios_evidence import motion_observer
         launch_bundle,launch_sha,launch_handoff_sha = ios_launch_admission(app,out)
         try:
-            # A static capability query timed out on two heavily loaded
-            # post-boot Intel workers before either real registry query ran.
-            # Prove it once while no Simulator has started, then keep the
-            # existing fresh exact-device admission and shared 30s budget.
-            support = ios_motion_host.confirm_listapps_support(out)
+            # Both H7 workers selected the correct toolchain before boot,
+            # but static help still timed out. Pin the CLI now; each actual
+            # fresh registry query proves capability and readiness within
+            # the reserved original budget, before any Journal install.
+            toolchain = ios_motion_host.bind_listapps_toolchain(out)
         except Exception as exc:
-            (out/'failure.txt').write_text('preboot-listapps-capability: '+repr(exc)+'\n')
+            (out/'failure.txt').write_text('preboot-listapps-toolchain: '+repr(exc)+'\n')
             raise
         device, metadata = create_device(spec['model'])
         metadata['launchHandoffSHA256'] = launch_handoff_sha
@@ -765,7 +765,7 @@ def capture(app, out, platform, changed):
             # CoreSimulator reported Booted on failed hosts where app-container
             # queries later stalled. One public app-registry readiness check
             # precedes all Journal installation/activity and timing.
-            ios_motion_host.preflight(out,device,support)
+            ios_motion_host.preflight(out,device,toolchain)
         if not ios:
             from android_anr import AnrWindow
             # Keep the original postconfiguration readiness gate: locale,
@@ -801,7 +801,7 @@ def capture(app, out, platform, changed):
             try:
                 # The launch app may intentionally still be installed; the
                 # tour will reinstall. No launch receipt is used as authority.
-                ios_motion_host.preflight(out,device,support,stage='tour')
+                ios_motion_host.preflight(out,device,toolchain,stage='tour')
             except Exception as readiness:
                 if launch_error is not None:
                     raise launch_error from readiness

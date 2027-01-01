@@ -20,6 +20,11 @@ from ios_capture_supervisor import stop_process
 SETTINGS='com.apple.Preferences'
 PACKAGE='eugggeneee.journal'
 MAX_OUTPUT=1024*1024
+# Retain the entire original static help allowance as a reservation; the actual
+# fresh registry proof now has a hard 25s shared wall budget in each stage.
+READINESS_BUDGET=30.0
+STATIC_HELP_RESERVATION=5.0
+REGISTRY_BUDGET=READINESS_BUDGET-STATIC_HELP_RESERVATION
 
 
 def run_command(command,timeout):
@@ -44,7 +49,7 @@ def run_command(command,timeout):
         return subprocess.CompletedProcess(command,code,output,errors)
 
 
-def probe(command,timeout,*,help_output=False):
+def probe(command,timeout):
     started=time.monotonic()
     result={'command':command,'timeoutSeconds':timeout}
     output=b''
@@ -54,10 +59,7 @@ def probe(command,timeout,*,help_output=False):
         result.update(returncode=reply.returncode,stdoutBytes=len(output),
                       stdoutSHA256=hashlib.sha256(output).hexdigest(),
                       stderrBytes=len(reply.stderr))
-        # Only command help may legitimately be printed on stderr.
-        # Registry presence tokens must come from the successful stdout.
-        if help_output:
-            output+=b'\n'+reply.stderr
+        # Registry presence tokens must come from successful stdout only.
     except (OSError,subprocess.SubprocessError,ValueError,RuntimeError) as error:
         result.update(error=type(error).__name__)
         if getattr(error,'__notes__',None):
@@ -87,7 +89,7 @@ def _token(data,bundle):
 
 
 def _check_device(device):
-    if not re.fullmatch(r'[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}',device):
+    if not isinstance(device,str) or not re.fullmatch(r'[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12}',device):
         raise ValueError('Expected exact disposable simulator UDID')
 
 
@@ -108,15 +110,13 @@ def write(path,data):
 
 
 @dataclass(frozen=True)
-class ListAppsSupport:
-    """In-memory static CLI capability for this capture only, never app authority."""
+class ListAppsToolchain:
+    """In-memory selected tool identity only, never command capability or app authority."""
     developer: str
     xcrun: str
     simctl: str
     xcrun_identity: tuple
     simctl_identity: tuple
-    help: dict
-    charged_seconds: float
     receipt_sha256: str
 
 
@@ -136,98 +136,105 @@ def selected_path(raw,*,directory):
     return str(path)
 
 
-def confirm_listapps_support(out):
-    """Before ANY Simulator boot, prove one public static command on pinned Xcode.
+def bind_listapps_toolchain(out):
+    """Pin the selected public CLI before boot; prove its capability live.
 
     Same isolated worker and capture invocation. The existing workflow/consumer
-    already verify Xcode26.3 and SDK26.2; freeze that selected developer directory
-    for all ensuing xcrun calls. The app registry itself must still be observed
-    independently, on the exact booted device, before EACH installation.
+    already verify Xcode26.3 and SDK26.2; freeze that selected developer directory.
+    Static help itself timed out before boot in both H7 workers, although exact
+    tool discovery succeeded. H5 actually ran this public listapps command twice
+    successfully. Each fresh live command, not this pin, must prove capability
+    and exact-device registry readiness before installation. No cached registry.
     """
-    path=out/'ios-listapps-support.json'
-    report={'diagnosticOnly':True,'stage':'before-simulator-boot','supported':False}
+    path=out/'ios-listapps-toolchain.json'
+    report={'schema':2,'diagnosticOnly':True,'stage':'before-simulator-boot',
+            'toolchainVerified':False,'capabilityProvenByFreshRegistry':False,
+            'staticHelpReservationSeconds':STATIC_HELP_RESERVATION}
     try:
         selection,raw=probe(['xcode-select','-p'],5)
         report['developerSelection']=selection
         if selection.get('returncode')!=0:
-            raise RuntimeError('Native simctl listapps capability has no selected Xcode')
+            raise RuntimeError('Native simctl toolchain has no selected Xcode')
         developer=selected_path(raw,directory=True)
         # Ordinary Xcode developer-directory selection, not changed simulator
         # permissions. Keep the previously verified exact Xcode; no fallback.
         os.environ['DEVELOPER_DIR']=developer
         report['developerDirectory']=developer
         xcrun_path=shutil.which('xcrun')
-        if xcrun_path is None:raise RuntimeError('Native simctl listapps capability lacks xcrun')
+        if xcrun_path is None:raise RuntimeError('Native simctl toolchain lacks xcrun')
         xcrun=selected_path(os.fsencode(xcrun_path),directory=False)
         lookup,raw=probe(['xcrun','--find','simctl'],5)
         report['simctlLookup']=lookup
         if lookup.get('returncode')!=0:
-            raise RuntimeError('Native simctl listapps capability lacks pinned simctl')
+            raise RuntimeError('Native simctl toolchain lacks pinned simctl')
         simctl=selected_path(raw,directory=False)
         if not Path(simctl).is_relative_to(Path(developer)):
             raise ValueError('Native simctl is outside the selected Xcode')
         xcrun_identity=file_identity(xcrun);simctl_identity=file_identity(simctl)
         report.update(xcrunPath=xcrun,simctlPath=simctl,xcrunIdentity=list(xcrun_identity),
                       simctlIdentity=list(simctl_identity))
-        # Charge unrounded real wall time for the entire original 5s help
-        # probe AND support-token validation to both later 30s stage budgets.
-        started=time.monotonic()
-        help_info,raw=probe(['xcrun','simctl','help','listapps'],5,help_output=True)
-        supported=help_info.get('returncode')==0 and b'listapps' in raw.lower()
-        charged=time.monotonic()-started
-        report.update(help=help_info,chargedSupportSeconds=charged)
-        if not supported or not 0<=charged<30:
-            raise RuntimeError('Native simctl listapps capability not proven before Simulator boot')
-        report['supported']=True
+        report['toolchainVerified']=True
         write(path,report)
     except Exception as error:
-        report.update(supported=False,error=repr(error))
+        report.update(toolchainVerified=False,error=repr(error))
         try:write(path,report)
-        except Exception as diagnostic:error.add_note('Could not retain preboot capability failure: '+repr(diagnostic))
+        except Exception as diagnostic:error.add_note('Could not retain preboot toolchain failure: '+repr(diagnostic))
         else:
-            try:write(out/'ios-listapps-support-host.json',dict(diagnosticOnly=True,host=host_resources()))
+            try:write(out/'ios-listapps-toolchain-host.json',dict(diagnosticOnly=True,host=host_resources()))
             except Exception as diagnostic:error.add_note('Could not retain preboot host resources: '+repr(diagnostic))
         raise
-    return ListAppsSupport(developer,xcrun,simctl,xcrun_identity,simctl_identity,help_info,
-                           charged,hashlib.sha256(path.read_bytes()).hexdigest())
+    return ListAppsToolchain(developer,xcrun,simctl,xcrun_identity,simctl_identity,
+                             hashlib.sha256(path.read_bytes()).hexdigest())
 
 
-def support_identity_matches(support):
+def toolchain_identity_matches(toolchain):
     # No static subprocess after boot and no capability loaded from disk.
     xcrun_path=shutil.which('xcrun')
-    return (os.environ.get('DEVELOPER_DIR')==support.developer and xcrun_path is not None and
-            str(Path(xcrun_path).resolve(strict=True))==support.xcrun and
-            file_identity(support.xcrun)==support.xcrun_identity and
-            file_identity(support.simctl)==support.simctl_identity)
+    return (os.environ.get('DEVELOPER_DIR')==toolchain.developer and xcrun_path is not None and
+            str(Path(xcrun_path).resolve(strict=True))==toolchain.xcrun and
+            file_identity(toolchain.xcrun)==toolchain.xcrun_identity and
+            file_identity(toolchain.simctl)==toolchain.simctl_identity)
 
 
-def preflight(out,device,support,*,stage='launch'):
-    """Fresh exact-device registry before each install, original shared 30s."""
+def preflight(out,device,toolchain,*,stage='launch'):
+    """Fresh exact-device public capability and registry proof; <=25s each."""
     _check_device(device)
     if stage not in ('launch','tour'):
         raise ValueError('Unknown iOS readiness stage')
-    if not isinstance(support,ListAppsSupport) or not 0<=support.charged_seconds<30:
-        raise ValueError('Missing current preboot listapps capability')
-    deadline=time.monotonic()+30-support.charged_seconds
-    report={'diagnosticOnly':True,'device':device,'stage':stage,'help':support.help,
-            'supportReceiptSHA256':support.receipt_sha256,'chargedSupportSeconds':support.charged_seconds,
-            'supportProbeStage':'before-simulator-boot','supportIdentityVerified':False,'readiness':False}
-    try:report['supportIdentityVerified']=support_identity_matches(support)
-    except (OSError,ValueError,RuntimeError) as error:report['supportIdentityError']=type(error).__name__
-    remaining=deadline-time.monotonic()
-    if report['supportIdentityVerified'] and remaining>0:
+    if not isinstance(toolchain,ListAppsToolchain):
+        raise ValueError('Missing current preboot listapps toolchain binding')
+    deadline=time.monotonic()+REGISTRY_BUDGET
+    report={'schema':2,'diagnosticOnly':True,'device':device,'stage':stage,
+            'toolchainReceiptSHA256':toolchain.receipt_sha256,'toolchainProbeStage':'before-simulator-boot',
+            'staticHelpReservationSeconds':STATIC_HELP_RESERVATION,'registryBudgetSeconds':REGISTRY_BUDGET,
+            'toolchainIdentityVerified':False,'toolchainIdentityAfterRegistryVerified':False,
+            'capabilityProvenByFreshRegistry':False,'readiness':False}
+    try:report['toolchainIdentityVerified']=toolchain_identity_matches(toolchain)
+    except (OSError,ValueError,RuntimeError) as error:report['toolchainIdentityError']=type(error).__name__
+    remaining=min(REGISTRY_BUDGET,deadline-time.monotonic())
+    if report['toolchainIdentityVerified'] and remaining>0:
         report['registry']=registry(device,remaining)
         query=report['registry']
+        # Same selected tools before AND after the actual command. Neither a
+        # preboot receipt nor a previous positive registry gives capability.
+        try:report['toolchainIdentityAfterRegistryVerified']=toolchain_identity_matches(toolchain)
+        except (OSError,ValueError,RuntimeError) as error:report['toolchainIdentityAfterRegistryError']=type(error).__name__
         # A fresh disposable device must initially lack Journal. The tour
         # deliberately reinstalls it, so the prior launch app may be present
-        # (or absent after an earlier failed install). Neither token is proof.
-        report['readiness']=(query.get('returncode')==0 and query['settingsToken'] and
+        # (or absent after an earlier failed install). Neither token is an
+        # installed-app receipt; only a successful live exact-device query
+        # within the original reserved budget can prove readiness/capability.
+        report['readiness']=(report['toolchainIdentityAfterRegistryVerified'] and
+                             query.get('command')==['xcrun','simctl','listapps',device] and
+                             query.get('returncode')==0 and query.get('settingsToken') is True and
+                             isinstance(query.get('journalToken'),bool) and
                              (stage=='tour' or not query['journalToken']) and time.monotonic()<=deadline)
+        report['capabilityProvenByFreshRegistry']=report['readiness']
     report['host']=host_resources()
     write(out/('ios-readiness.json' if stage=='launch' else 'ios-tour-readiness.json'),report)
     if not report['readiness']:
         raise RuntimeError('Native simulator app registry not ready before Journal '+stage+' installation')
-    print('Public exact-device app registry responsive before Journal '+stage+' install; no install receipt created.',flush=True)
+    print('Fresh public exact-device app registry capability and readiness proven before Journal '+stage+' install; no install receipt created.',flush=True)
     return report
 
 

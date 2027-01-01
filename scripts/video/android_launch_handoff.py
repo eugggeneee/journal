@@ -24,7 +24,9 @@ HEX=r'[0-9a-f]{64}'
 BUILD_TOOLS='37.0.0'
 # Google's official Linux build-tools_r37_linux.zip (metadata SHA1 checked).
 APKSIG_SHA256='2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180'
-DEBUG_DN='CN=Android Debug,O=Android,C=US'
+# Actual keytool and Android Gradle Plugin 9.3.1 / sdk-common32.3.1
+# generate these two exact display orders of the same three singleton RDNs.
+DEBUG_DNS=('CN=Android Debug,O=Android,C=US','C=US,O=Android,CN=Android Debug')
 
 
 def context(app):
@@ -114,7 +116,8 @@ def verified_debug_certificate(output):
     digest_rows=[line for line in lines if 'certificate SHA-256 digest:' in line]
     dn_rows=[line for line in lines if 'certificate DN:' in line]
     cert=re.fullmatch(prefixes+r' certificate SHA-256 digest: ([0-9A-Fa-f]{64})',digest_rows[0]) if len(digest_rows)==1 else None
-    dn=re.fullmatch(prefixes+r' certificate DN: (CN=Android Debug, ?O=Android, ?C=US)',dn_rows[0]) if len(dn_rows)==1 else None
+    dn=re.fullmatch(prefixes+r' certificate DN: (CN=Android Debug, ?O=Android, ?C=US|C=US, ?O=Android, ?CN=Android Debug)',
+                    dn_rows[0]) if len(dn_rows)==1 else None
 
     def flag(label):
         values=[line.removeprefix(label) for line in lines if line.startswith(label)]
@@ -138,12 +141,13 @@ def verified_debug_certificate(output):
             all(v in ('true','false') for v in (v1,v2,v3)) and
             v31==v32==stamp=='false' and scheme is not None and
             cert is not None and dn is not None and cert.group(1)==dn.group(1) and
+            lines.index(digest_rows[0])==lines.index(dn_rows[0])+1 and
             cert.group(1) in (scheme+' Signer:','Signer #1'),
             'Expected one verified debug APK signer; '
             f'certificateRows={len(digest_rows)}, subjectRows={len(dn_rows)}, '
             f'oneSigner={count==["Number of signers: 1"]}, knownDebugSubject={dn is not None}, '
             f'v3.1={v31}, v3.2={v32}, sourceStamp={stamp}, fingerprints={fingerprints[:8]}')
-    return cert.group(2).lower(),scheme
+    return cert.group(2).lower(),scheme,dn.group(2).replace(', ',',')
 
 
 def signing(apk):
@@ -161,19 +165,20 @@ def signing(apk):
             ['Pkg.Revision='+BUILD_TOOLS] and jar.is_file() and digest(jar)==APKSIG_SHA256,
             'Missing or changed pinned official SDK37 apksig verifier')
     output=read(str(tools/'apksigner'),'verify','--verbose','--print-certs',str(apk),timeout=45)
-    certificate,scheme=verified_debug_certificate(output)
+    certificate,scheme,subject=verified_debug_certificate(output)
     # V3.0 proof-of-rotation can expose only the newest cert in CLI text.
     # The public SDK API disambiguates absent lineage from a valid history.
     java=Path(os.environ['JAVA_HOME'])/'bin/java'
     require(java.is_absolute() and java.is_file() and os.access(java,os.X_OK),
             'Missing installed JDK for apksig verification')
-    api_certificate=read(str(java),'--class-path',str(jar),'--source','17',
+    api_proof=read(str(java),'--class-path',str(jar),'--source','17',
                          str(HERE/'AndroidLaunchSigner.java'),str(apk),timeout=60)
-    require(api_certificate==certificate, 'Independent apksig certificate/lineage proof mismatch')
+    require(api_proof==certificate+'\n'+subject,
+            'Independent apksig certificate/subject/lineage proof mismatch')
     badging=read(str(tools/'aapt'),'dump','badging',str(apk),timeout=45)
     require(re.findall(r"(?m)^package: name='([^']+)'",badging)==[PACKAGE], 'Unexpected launch APK package')
     require(badging.splitlines().count('application-debuggable')==1, 'Expected a debuggable launch APK')
-    return dict(certificateSHA256=certificate,certificateSubject=DEBUG_DN,signatureScheme=scheme,
+    return dict(certificateSHA256=certificate,certificateSubject=subject,signatureScheme=scheme,
                 debuggable=True,lineageAbsent=True,package=PACKAGE,buildToolsVersion=tools.name,
                 apksigSHA256=APKSIG_SHA256,
                 badgingSHA256=hashlib.sha256(badging.encode()).hexdigest())
@@ -312,7 +317,7 @@ def verify(out,r):
             value['command']==r['launch']['command']==ANDROID_BUILD and
             'x86_64' in value['abis'] and
             value['signing']['package']==PACKAGE and
-            value['signing']['certificateSubject']==DEBUG_DN and
+            value['signing']['certificateSubject'] in DEBUG_DNS and
             value['signing']['signatureScheme'] in ('V3.0','V2','V1') and
             value['signing']['debuggable'] is True and
             value['signing']['lineageAbsent'] is True and

@@ -272,7 +272,7 @@ class IOSMotionRecovery(unittest.TestCase):
                 patch.object(motion,'read',side_effect=lambda *a,**k:'' if 'diff' in a else 'test'), \
                 patch.object(motion,'ios_launch_admission',return_value=(self.bundle,self.launch_sha,'a'*64)), \
                 patch.object(record,'create_device',return_value=(UDID,{})), \
-                patch.object(motion.ios_motion_host,'confirm_listapps_support',return_value=Mock()), \
+                patch.object(motion.ios_motion_host,'bind_listapps_toolchain',return_value=Mock()), \
                 patch.object(motion.ios_motion_host,'preflight'), \
                 patch.object(motion,'startup',side_effect=failed), \
                 patch.object(motion,'AppleReview',return_value=self.video), \

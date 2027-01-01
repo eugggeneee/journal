@@ -131,7 +131,7 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
                 consume('stale-materialization',value)
 
     @staticmethod
-    def signer_output(prefix='V3.0 Signer:',v2=True,v3=True):
+    def signer_output(prefix='V3.0 Signer:',v2=True,v3=True,subject='CN=Android Debug, O=Android, C=US'):
         # Real Build Tools37 shape, with only test fingerprints substituted.
         lines=['Verifies',
                'Verified using v1 scheme (JAR signing): true',
@@ -142,7 +142,7 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
                'Verified using v4 scheme (APK Signature Scheme v4): false',
                'Verified for SourceStamp: false',
                'Number of signers: 1',
-               prefix+' certificate DN: CN=Android Debug, O=Android, C=US',
+               prefix+' certificate DN: '+subject,
                prefix+' certificate SHA-256 digest: '+'a'*64,
                prefix+' certificate SHA-1 digest: '+'b'*40,
                prefix+' certificate MD5 digest: '+'c'*32,
@@ -159,7 +159,29 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
                                    ('Signer #1',True,True,'V3.0')]:
             with self.subTest(prefix=prefix):
                 self.assertEqual(h.verified_debug_certificate(
-                    self.signer_output(prefix,v2,v3)),('a'*64,scheme))
+                    self.signer_output(prefix,v2,v3)),('a'*64,scheme,'CN=Android Debug,O=Android,C=US'))
+
+    def test_actual_agp_9_3_1_and_keytool_debug_subject_orders_only(self):
+        import android_launch_handoff as h
+        # Direct AGP sdk-common32.3.1 createDebugStore + SDK37 produces the
+        # reverse order, whereas ordinary JDK keytool produces the original.
+        for subject in ('CN=Android Debug, O=Android, C=US','C=US, O=Android, CN=Android Debug',
+                        'CN=Android Debug,O=Android,C=US','C=US,O=Android,CN=Android Debug'):
+            with self.subTest(subject=subject):
+                self.assertEqual(h.verified_debug_certificate(self.signer_output(subject=subject)),
+                                 ('a'*64,'V3.0',subject.replace(', ',',')))
+        for subject in ('C=CA, O=Android, CN=Android Debug','C=US, O=Andrоid, CN=Android Debug',
+                        'C=US, O=Android, CN=android debug','C=US, O=android, CN=Android Debug',
+                        'O=Android, C=US, CN=Android Debug','CN=Android Debug, C=US, O=Android',
+                        'C=US, O=Android, CN=Android Debug, OU=extra',
+                        'C=US, O=Android, CN=Android Debug, CN=Android Debug',
+                        'C=US+O=Android, CN=Android Debug',
+                        'C=US, O=Android, CN=Android Debug+OU=extra',
+                        'C=US, O=Android, CN=Android Debug\\, OU=extra',
+                        'C=US, O=Android, CN=Android Debug ', 'C=US, O=Android',
+                        'C=US, O=Android, CN=Android Debug\nC=US'):
+            with self.subTest(subject=subject),self.assertRaises(ValueError):
+                h.verified_debug_certificate(self.signer_output(subject=subject))
 
     def test_reject_rotation_multiple_malformed_or_non_debug_certificate(self):
         import android_launch_handoff as h
@@ -211,11 +233,14 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
             # Exact SDK 37.0.0 verbose shape, independently observed with
             # a signed disposable APK. The public-key digest is not a cert.
             signer=self.signer_output()
+            subject='CN=Android Debug,O=Android,C=US'
+            api_proof='a'*64+'\n'+subject
             badging="package: name='eugggeneee.journal' versionCode='1'\napplication-debuggable"
-            with patch.dict(h.os.environ,env),patch.object(h,'read',side_effect=[signer,'a'*64,badging]) as read:
+            with patch.dict(h.os.environ,env),patch.object(h,'read',side_effect=[signer,api_proof,badging]) as read:
                 proof=h.signing(root/'app.apk')
                 self.assertEqual(proof['certificateSHA256'],'a'*64)
                 self.assertTrue(proof['lineageAbsent'])
+                self.assertEqual(proof['certificateSubject'],subject)
                 self.assertEqual(proof['apksigSHA256'],h.APKSIG_SHA256)
                 self.assertTrue(read.call_args_list[0].args[0].endswith('/37.0.0/apksigner'))
                 self.assertEqual(read.call_args_list[0].args[1:4],('verify','--verbose','--print-certs'))
@@ -227,7 +252,7 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
                                    (signer,badging.replace('application-debuggable','')),
                                    (signer,badging+'\napplication-debuggable')):
                 with self.subTest(output=output,package=package),patch.dict(h.os.environ,env), \
-                     patch.object(h,'read',side_effect=[output,'a'*64,package]),self.assertRaises(ValueError):
+                     patch.object(h,'read',side_effect=[output,api_proof,package]),self.assertRaises(ValueError):
                     h.signing(root/'app.apk')
             with patch.dict(h.os.environ,env), \
                  patch.object(h,'read',side_effect=subprocess.CalledProcessError(1,['apksigner'])), \
@@ -236,12 +261,20 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
             # A valid CLI result alone is insufficient: genuine V3.0 rotation
             # returns one current cert. Java's structured lineage gate must
             # succeed and match the exact DER fingerprint before badging.
-            for api in ('b'*64,'unknown',subprocess.CalledProcessError(1,['java'])):
+            for api in ('b'*64+'\n'+subject,'unknown','a'*64,
+                        'a'*64+'\nC=US,O=Android,CN=Android Debug',
+                        'a'*64+'\nCN=Android Debug,O=Android,C=US\nextra',
+                        subprocess.CalledProcessError(1,['java'])):
                 with self.subTest(api=api),patch.dict(h.os.environ,env), \
                      patch.object(h,'read',side_effect=[signer,api,badging]) as read, \
                      self.assertRaises((ValueError,subprocess.CalledProcessError)):
                     h.signing(root/'app.apk')
                 self.assertEqual(read.call_count,2)
+            agp_subject='C=US,O=Android,CN=Android Debug'
+            with patch.dict(h.os.environ,env),patch.object(h,'read',side_effect=[
+                self.signer_output(subject='C=US, O=Android, CN=Android Debug'),
+                'a'*64+'\n'+agp_subject,badging]):
+                self.assertEqual(h.signing(root/'app.apk')['certificateSubject'],agp_subject)
             pinned=root/'build-tools/37.0.0'
             (pinned/'source.properties').write_text('Pkg.Revision=38.0.0\n')
             with patch.dict(h.os.environ,env),patch.object(h,'read') as read, \
