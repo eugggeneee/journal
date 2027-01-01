@@ -84,7 +84,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [pixel_6, pixel_tablet]
+        include:
+          - {device: pixel_6, api: "36"}
+          - {device: pixel_tablet, api: "37.0"}
     runs-on: ubuntu-latest
     timeout-minutes: 65
     env:
@@ -122,7 +124,8 @@ jobs:
       - name: Verify installed Android host lifecycle
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 36
+          api-level: ${{ matrix.api }}
+          system-image-api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: ${{ matrix.device }}

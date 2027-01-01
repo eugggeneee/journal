@@ -13,6 +13,11 @@ import shutil
 import subprocess
 import time
 
+if __package__:
+    from . import native_android
+else:
+    import native_android
+
 ROOT = Path(__file__).resolve().parents[2]
 BASE = '6868ca43bcaceeb7ead88cedcacc6f906d4f836b'  # published beta.28
 PKG = 'eugggeneee.journal'
@@ -41,6 +46,8 @@ def nonce():
 
 def prepare(device):
     system = PROFILES[device]
+    if system == 'android':
+        run('sdkmanager','--install','build-tools;37.0.0',timeout=300)
     for stage, root in stages(device):
         if stage == 'baseline' and run('git','rev-parse','HEAD',cwd=root) != BASE:
             raise RuntimeError('Unexpected migration baseline')
@@ -48,11 +55,16 @@ def prepare(device):
         run('python3','scripts/project/create_native.py','--platforms',system,cwd=root,timeout=600)
         run('flutter','pub','get','--enforce-lockfile',cwd=root,timeout=600)
         run('python3',f'scripts/icons/setup_{system}.py',cwd=root,timeout=360)
+        if system == 'android' and stage != 'baseline':
+            native_android.inject_eligibility_probe(root,ROOT/'scripts/release/AndroidTrackingEligibility.java')
         target = ['apk','--target-platform','android-x64'] if system=='android' else ['ios','--simulator']
         subprocess.run(['flutter','build',*target,'--debug','--no-pub','--target','lib/native_gate.dart',
                          '--build-number', '1' if stage=='baseline' else '2',
-                         f'--dart-define=NATIVE_GATE_STAGE={stage}',f'--dart-define=NATIVE_GATE_NONCE={nonce()}'],
+                         f'--dart-define=NATIVE_GATE_STAGE={stage}',f'--dart-define=NATIVE_GATE_NONCE={nonce()}',
+                         f"--dart-define=NATIVE_GATE_REQUIRE_PROMOTED={str(device == 'pixel_tablet').lower()}"],
                         cwd=root,check=True,timeout=1500)
+    if system == 'android':
+        native_android.sign_test_apks(nonce(),device,stages(device))
 
 
 def simulator_type(inventory, device):
@@ -74,6 +86,20 @@ def validate(record, stage, device):
         (record.get('trackingSupported') is not None if stage=='baseline' else
          type(record.get('trackingSupported')) is not bool)):
         raise ValueError('App native result mismatch: '+repr(record))
+    if PROFILES[device] == 'android' and stage != 'baseline':
+        proof=record.get('androidEligibility') or {}
+        expected_sdk=37 if device=='pixel_tablet' else 36
+        if (proof.get('sdk')!=expected_sdk or not isinstance(proof.get('buildId'),str) or not proof['buildId'] or
+                any(proof.get(k) is not True for k in ('manifestPromotion','ordinaryPermission','ordinaryEnabled','modernFields','distinctControl')) or
+                type(proof.get('channelImportance')) is not int or proof['channelImportance']<=1 or
+                any(type(proof.get(k)) is not bool for k in ('eligibleShape','legacyEligible','promotionPermission','productionEligibility','productionPermission')) or
+                proof['productionEligibility']!=proof['eligibleShape'] or proof['productionPermission']!=proof['promotionPermission']):
+            raise ValueError('Unproven Android framework capability: '+repr(proof))
+        eligible=proof['eligibleShape'] and proof['promotionPermission']
+        if (not proof['eligibleShape'] and not proof['legacyEligible']) or (device=='pixel_tablet' and not eligible):
+            raise ValueError('Android framework rejection without required positive control: '+repr(proof))
+        if record.get('trackingSupported') is not True or record.get('trackingPosted') is not eligible:
+            raise ValueError('Android lifecycle disagrees with independently observed eligibility')
     return record
 
 
@@ -141,6 +167,7 @@ def execute(device):
             # and check actual guest capacity and absence of an existing package.
             if os.environ.get('JOURNAL_AVD_CORES')!='3': raise RuntimeError('Expected capacity gate')
             run('python3','scripts/acceptance/android_ready.py','--serial',serial,timeout=180)
+            signer=native_android.read_verified_signers(native_android.receipt_path(nonce(),device),nonce(),device,stages(device))
         for stage, root in stages(device):
             filename=f'journal-native-{nonce()}-{stage}.json'
             if apple:
@@ -155,6 +182,8 @@ def execute(device):
                 container=Path(run('xcrun','simctl','get_app_container',udid,PKG,'data'))
             else:
                 apk=root/'build/app/outputs/flutter-apk/app-debug.apk'
+                # Recheck the exact bytes/signing identity immediately before each install.
+                native_android.read_verified_signers(native_android.receipt_path(nonce(),device),nonce(),device,stages(device))
                 require_package_state(adb,stage=='upgrade')
                 require_android_health(adb)
                 install=adb('install',*(['-r'] if stage=='upgrade' else []),'-g',apk,timeout=180)
@@ -187,7 +216,8 @@ def execute(device):
             raise RuntimeError('Unexpected source commit')
         evidence=ROOT/'evidence';evidence.mkdir(exist_ok=True)
         (evidence/(device+'.json')).write_text(json.dumps({'profile':device,'source':head,
-             'baseline':BASE if len(records)==2 else None,'results':records},indent=2)+'\n')
+             'baseline':BASE if len(records)==2 else None,'results':records,
+             **({'androidDebugSigners':signer} if not apple else {})},indent=2)+'\n')
     finally:
         if udid:
             try: subprocess.run(['xcrun','simctl','delete',udid],timeout=30,check=False)

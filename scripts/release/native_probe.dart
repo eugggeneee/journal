@@ -28,7 +28,10 @@ Future<({bool supported, bool active})> status() async {
   throw StateError('Unexpected trackingStatus');
 }
 
-Future<bool> exercise(int epoch) async {
+Future<
+  ({bool supported, bool posted, Map<String, Object?>? androidEligibility})
+>
+exercise(int epoch) async {
   // Keep the synthetic lesson inside a single Minsk civil day. If a probe
   // lands at midnight, wait for the next day rather than invent a cross-day pair.
   const day = Duration.millisecondsPerDay;
@@ -69,10 +72,49 @@ Future<bool> exercise(int epoch) async {
     'Malformed opt-in accepted',
   );
   require(!(await status()).active, 'Malformed opt-in started tracking');
-  if (initial.supported) {
+  Map<String, Object?>? androidEligibility;
+  var eligible = initial.supported;
+  if (Platform.isAndroid) {
+    // This method exists only in the generated disposable test host. It
+    // uses the exact production builder, never posts either control, and
+    // independently measures the framework's own shape and entitlement.
+    final proof = await _channel
+        .invokeMapMethod<String, Object?>('nativeGateEligibility', args)
+        .timeout(const Duration(seconds: 15));
+    require(
+      proof != null &&
+          initial.supported &&
+          proof['manifestPromotion'] == true &&
+          proof['ordinaryPermission'] == true &&
+          proof['ordinaryEnabled'] == true &&
+          proof['modernFields'] == true &&
+          proof['distinctControl'] == true &&
+          proof['channelImportance'] is int &&
+          (proof['channelImportance'] as int) > 1 &&
+          proof['eligibleShape'] is bool &&
+          proof['legacyEligible'] is bool &&
+          proof['promotionPermission'] is bool &&
+          proof['eligibleShape'] == proof['productionEligibility'] &&
+          proof['promotionPermission'] == proof['productionPermission'],
+      'Invalid Android production shape/permission: $proof',
+    );
+    androidEligibility = proof!;
+    final modern = proof['eligibleShape'] == true;
+    require(
+      modern || proof['legacyEligible'] == true,
+      'Unexplained Android framework rejection: $proof',
+    );
+    eligible = modern && proof['promotionPermission'] == true;
+    require(
+      !const bool.fromEnvironment('NATIVE_GATE_REQUIRE_PROMOTED') || eligible,
+      'Modern Android positive-control host unavailable: $proof',
+    );
+    require(!(await status()).active, 'Eligibility controls posted tracking');
+  }
+  if (eligible) {
     require(
       await call<bool>('trackNow', args) == true,
-      'Authorized start failed',
+      'Authorized start failed: $androidEligibility',
     );
     require((await status()).active, 'Start was not observable');
     require(
@@ -122,7 +164,11 @@ Future<bool> exercise(int epoch) async {
     await call<bool>('trackNow', args) == false,
     'Invalidated window used',
   );
-  return initial.supported;
+  return (
+    supported: initial.supported,
+    posted: eligible,
+    androidEligibility: androidEligibility,
+  );
 }
 
 void verifyRecords(AppStore store, int generation) {
@@ -249,7 +295,7 @@ Future<void> main() async {
         require(!prefs.containsKey(key), 'Retired setting survived: $key');
       }
     }
-    final supported = stage == 'baseline'
+    final tracking = stage == 'baseline'
         ? null
         : await exercise(store.watchGeneration);
     await journal.main();
@@ -292,7 +338,11 @@ Future<void> main() async {
         'ok': true,
         'stage': stage,
         'nonce': nonce,
-        'trackingSupported': supported,
+        'trackingSupported': tracking?.supported,
+        if (tracking?.androidEligibility case final proof?) ...{
+          'androidEligibility': proof,
+          'trackingPosted': tracking!.posted,
+        },
         'os': Platform.operatingSystem,
       }),
       flush: true,

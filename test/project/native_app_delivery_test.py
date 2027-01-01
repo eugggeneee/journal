@@ -18,6 +18,40 @@ class NativeApp(unittest.TestCase):
                 with self.subTest(key=key),self.assertRaises(ValueError):
                     gate.validate(dict(cur,**{key:v}),'upgrade','iPhone')
 
+    def test_android_platform_unavailable_requires_independent_proof(self):
+        with patch.dict(os.environ, NATIVE_GATE_NONCE='19-2'):
+            modern=dict(sdk=37, buildId='CI_SYSTEM',manifestPromotion=True,ordinaryPermission=True,
+                        ordinaryEnabled=True, modernFields=True,distinctControl=True,channelImportance=2,
+                        eligibleShape=True,legacyEligible=False,promotionPermission=True,
+                        productionEligibility=True,productionPermission=True)
+            item=dict(ok=True, stage='clean', os='android', nonce='19-2', trackingSupported=True,
+                      trackingPosted=True, androidEligibility=modern)
+            self.assertEqual(gate.validate(item,'clean','pixel_tablet'),item)
+            for k,v in [('modernFields',False),('manifestPromotion',False),('ordinaryPermission',False),
+                        ('ordinaryEnabled',False),('channelImportance',1),('distinctControl',False),
+                        ('productionEligibility',False),('promotionPermission',False),('sdk',36)]:
+                with self.subTest(k=k),self.assertRaises(ValueError):
+                    gate.validate(dict(item,androidEligibility=dict(modern,**{k:v})),'clean','pixel_tablet')
+            with self.assertRaises(ValueError): gate.validate(dict(item,trackingPosted=False),'clean','pixel_tablet')
+            legacy=dict(modern,sdk=36,eligibleShape=False,productionEligibility=False,legacyEligible=True)
+            unavailable=dict(item,stage='upgrade',androidEligibility=legacy,trackingPosted=False)
+            self.assertEqual(gate.validate(unavailable,'upgrade','pixel_6'),unavailable)
+            for changed in [dict(legacy,legacyEligible=False),dict(legacy,modernFields=False),
+                            dict(legacy,ordinaryPermission=False),dict(legacy,productionEligibility=True)]:
+                with self.assertRaises(ValueError): gate.validate(dict(unavailable,androidEligibility=changed),'upgrade','pixel_6')
+            with self.assertRaises(ValueError):
+                gate.validate(dict(item,androidEligibility=dict(legacy,sdk=37),trackingPosted=False),'clean','pixel_tablet')
+
+    def test_exact_single_verified_test_signer_and_scheme(self):
+        from scripts.release.native_android import signed_fingerprint
+        cert='a'*64
+        report='Verifies\nVerified using v2 scheme (APK Signature Scheme v2): true\nNumber of signers: 1\nV3.0 Signer: certificate SHA-256 digest: '+cert
+        self.assertEqual(signed_fingerprint(report),cert)
+        for bad in (report.replace('signers: 1','signers: 2'),report.replace('true','false'),
+                    report.replace('Verifies','DOES NOT VERIFY'),report+'\nV2 Signer: certificate SHA-256 digest: '+'c'*64,
+                    report+'\nSigner #1 lineage: present'):
+            with self.assertRaises(ValueError): signed_fingerprint(bad)
+
     def test_avd_is_one_online_disposable_emulator(self):
         first='List of devices attached\n'
         self.assertEqual(gate.single_emulator(first+'emulator-5554\tdevice'),'emulator-5554')
