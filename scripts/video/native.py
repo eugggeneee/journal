@@ -396,9 +396,18 @@ def capture(app, out, identity):
         device=devices[0];adb=['adb','-s',device];shell=lambda *args:read(*adb,'shell',*args)
         if hardened:
             require(os.getenv('JOURNAL_AVD_CORES')=='3','Missing three-core guest admission')
-            admission=read(sys.executable,str(SCRIPTS.parent/'acceptance/android_ready.py'),'--serial',device,timeout=180)
-            require('observed for' in admission and 'Journal absent' in admission,'Missing cold guest launch evidence')
-            print(admission,flush=True)
+            from portrait_ready import RECEIPT, guest_read, wait as wait_services, confirm, preserve_startup_errors
+            readiness=out/RECEIPT
+            guest=lambda *args:guest_read(adb,*args)
+            try:
+                observed=wait_services(guest,readiness)
+                admission=read(sys.executable,str(SCRIPTS.parent/'acceptance/android_ready.py'),'--serial',device,timeout=180)
+                require('observed for' in admission and 'Journal absent' in admission,'Missing cold guest launch evidence')
+                service_sha=confirm(guest,readiness,observed)
+                print(admission,flush=True)
+            except BaseException:
+                preserve_startup_errors(adb,out)
+                raise
         avd='Journal_PixelTablet_AppScreens' if tablet else 'Journal_Pixel10_AppScreens'
         require(shell('getprop','ro.boot.qemu.avd_name')==avd and shell('getprop','ro.build.version.sdk')=='36', 'Unexpected AVD identity')
         roots=[Path(os.environ['ANDROID_USER_HOME']),Path.home()/'.android']
@@ -421,7 +430,7 @@ def capture(app, out, identity):
                      'fingerprint':shell('getprop','ro.build.fingerprint'),'displaySize':settings,
                      'configSHA256':hashlib.sha256(config).hexdigest()}
         if hardened:
-            device_meta.update(serial=device,guestCores=3,preinstallAdmission=admission)
+            device_meta.update(serial=device,guestCores=3,preinstallAdmission=admission,portraitReadinessSHA256=service_sha)
     device_meta.update(profile=selected,orientation=spec['orientation'],nativeFramebuffer=list(native_size),
                        videoFramebuffer=list(size))
     started_utc=datetime.now(timezone.utc).isoformat()

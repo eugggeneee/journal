@@ -70,11 +70,12 @@ def preserve_failure(source, target, identity):
     require(not target.exists() and not target.is_symlink(),'Refusing to overwrite diagnostics')
     target.mkdir(parents=True)
     from android_anr import FILES
+    from portrait_ready import RECEIPT, STARTUP_LOG, STARTUP_ERR
     evidence=[]
     if source.is_dir() and not source.is_symlink():
         for p in sorted(source.iterdir()):
             if not p.is_file() or p.is_symlink(): continue
-            if not (re.fullmatch(r'chapter-\d{3}\.mp4',p.name) or p.name in (*FILES,'installed.json','capture-failure.json')): continue
+            if not (re.fullmatch(r'chapter-\d{3}\.mp4',p.name) or p.name in (*FILES,RECEIPT,STARTUP_LOG,STARTUP_ERR,'installed.json','capture-failure.json')): continue
             q=target/p.name; shutil.copyfile(p,q)
             original=sha(p); require(sha(q)==original and q.stat().st_size==p.stat().st_size,'Diagnostic copy differs')
             row={'file':p.name,'sha256':original,'bytes':p.stat().st_size}

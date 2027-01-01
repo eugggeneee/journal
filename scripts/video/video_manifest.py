@@ -90,6 +90,9 @@ def verify(root, key, run=None, attempt=None, app=None):
         require(re.fullmatch(r'[0-9a-f]{64}',receipt['installedSHA256']),'Invalid installed debug APK digest')
         if hardened:
             from android_anr import FILES, evidence
+            from portrait_ready import RECEIPT, validate as validate_readiness
+            require(RECEIPT in paths and sha(paths[RECEIPT])==device['portraitReadinessSHA256'],'Portrait readiness evidence mismatch')
+            validate_readiness(json.loads(paths[RECEIPT].read_text()))
             require(len(expected)==portrait_video.SCENES and receipt['builtSHA256']==receipt['installedSHA256'] and
                     receipt['sourceSHA']==identity['sha'] and receipt['recipeSHA']==identity['recipe'] and
                     receipt['fixtureSHA256']==proof['fixtureSHA256'] and receipt['gradleStoppedBeforeCapture'] is True and
@@ -152,7 +155,7 @@ def verify(root, key, run=None, attempt=None, app=None):
             require(math.isfinite(offset) and last<=offset<=duration+1.5,'Invalid coverage timestamp')
             last=offset; seen.append(entry['id'])
     require(len(seen)==len(set(seen)) and set(seen)==set(expected),'Missing/duplicate/unexpected scene coverage')
-    require(set(paths)==names|{'manifest.json','installed.json'}|(set(FILES) if hardened else set()),'Unexpected artifact file')
+    require(set(paths)==names|{'manifest.json','installed.json'}|(set(FILES)|{RECEIPT} if hardened else set()),'Unexpected artifact file')
     print(f'Verified {len(names)} chapter(s), {len(seen)} scene(s), key {key}')
     return proof
 
