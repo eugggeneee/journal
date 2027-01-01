@@ -1,6 +1,6 @@
 {
-  "commit": "8101d6b6e3226129f9ac0b8c04c3f8ae22062801",
-  "date": "2027-01-01T21:06:10+01:00",
+  "commit": "f988ab5d663dac911b48d345e504f017646be59b",
+  "date": "2027-01-01T22:37:39+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/SOURCES.md": "9aa8007e631f8771dfe22d098ba63d8b2328b596",
@@ -860,7 +860,7 @@
     "scripts/tracking/ios/JournalActivityModel.swift": "042a8be8b8804b9d8295cad328d2a5369594b117",
     "scripts/tracking/ios/JournalActivityView.swift": "d3e016bf11d97515e8e369fc3c45eaea95903152",
     "scripts/tracking/ios/LessonClock.swift": "2ba2623aefe59926cc08bac342e1d3248a17c61a",
-    "scripts/tracking/ios/LessonWindow.swift": "922634d0be41c795f074f5799a896e5dcd7c9085",
+    "scripts/tracking/ios/LessonWindow.swift": "6c2f1c097d88ee9f1d7457768319c2b4887cd432",
     "scripts/tracking/ios/TrackingBridge.swift": "b91c423517f89783ab6419ee7a524560a4d58d34",
     "scripts/tracking/ios/install.py": "c60d6780362f17a0035db6f9087dc7e455579a5c",
     "scripts/tracking/ios/project.py": "ae438ffc7496d0aa9dab5f2aa4ca6bba4a6219b8",
@@ -1001,7 +1001,7 @@
     "test/project/test_groups_test.py": "a1c9039d1768feb0199f58f42f13921b297839b5",
     "test/project/tracking_freshness_order_test.py": "77db1744359838c5f748aec91f5ecfcdf2d91261",
     "test/project/tracking_legacy_cleanup_test.py": "26ba374d17551cdc790cc5f7ce28463fccbb7e9e",
-    "test/project/tracking_window.swift": "51a9051c8727adf048154b6db11d04275de85351",
+    "test/project/tracking_window.swift": "7e841291f251f19bb8199c3756c0e6882771bbfd",
     "test/project/transparency_channel_test.py": "307679fbcd3082ea972c1af9d0a057cfa24940cc",
     "test/project/upgrade_tag_validation_test.py": "c3757b9a216560bd5e9086f8aac556808f67d134",
     "test/project/version_test.dart": "3c0ae8283ce7e011145e476e1049ed411986c5e7",
@@ -1151,6 +1151,6 @@
     "test/ui/week_strip_physics_test.dart": "b1df662a3d2be26f9b1e75842711ada02115b078",
     "test/ui/week_swipe_motion_test.dart": "3bf139d1c2060ec05a92f5ba2f5f37246c33bcfe"
   },
-  "treeSHA256": "939c6bfb3979a977437f5d7419ff296ce21d9ee4e7dd6a8a84400c443d2391dd",
-  "graphSHA256": "b1ed9917f312e1414dde521afc4f1a0f990e306a0cb33efac180af07c70f4212"
+  "treeSHA256": "e9f5316096238a346b14ea395592a7ba07541084a7f347336109d06f1b0adc79",
+  "graphSHA256": "1fb7a2d15bc927de794298b52e481b7a63203297b9cfedc04239bedc7a1e65ce"
 }
