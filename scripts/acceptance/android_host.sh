@@ -10,9 +10,9 @@ bash "$(dirname "$0")/android_adb.sh" reset
 test "$(nproc)" -ge 4
 if [[ "$1" == --no-gradle-build ]]; then
   test "$#" -eq 1
-  # The split launch consumer never runs Gradle before AVD boot; invoking
-  # an unwarmed wrapper here could download a Gradle distribution.
-  echo 'Launch-only build ran on a separate producer; no local Gradle build to stop'
+  # No local Gradle build ran before AVD boot. Invoking an unwarmed wrapper
+  # here could download a distribution, which is not the purpose of this gate.
+  echo 'No local Gradle build before boot; no wrapper to stop'
 else
   for project in "$@"; do
     (cd "$project"; timeout 45s bash ./gradlew --stop)

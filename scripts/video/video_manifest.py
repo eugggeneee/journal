@@ -9,6 +9,7 @@ import re
 import stat
 import subprocess
 from video_profiles import profile as select_profile, require_compatible
+import portrait_video
 
 
 def require(ok, message):
@@ -34,6 +35,7 @@ def validate_identity(identity, key):
             isinstance(body['release_id'],int) and body['release_id']>0 and
             body['runner'] in (('macos-15','macos-26-intel') if platform=='ios' else ('ubuntu-latest',)),
             'Malformed release identity')
+    portrait_video.hardened(identity)
     assets=body['assets']
     expected={f'Journal-{tag}-{p}.{ext}' for p,ext in [('android','apk'),('ios','ipa')]}
     require(set(assets)==expected and all(re.fullmatch(r'sha256:[a-f0-9]{64}',s) for s in assets.values()),
@@ -47,6 +49,7 @@ def verify(root, key, run=None, attempt=None, app=None):
     require({'manifest.json','installed.json'} <= paths.keys(),'Missing completion receipts')
     proof=json.loads(paths['manifest.json'].read_text()); identity=proof['identity']
     validate_identity(identity,key)
+    hardened=portrait_video.hardened(identity)
     start=datetime.fromisoformat(proof['startedUtc']); finish=datetime.fromisoformat(proof['finishedUtc'])
     require(start.tzinfo is not None and finish.tzinfo is not None and start.utcoffset()==finish.utcoffset()==timezone.utc.utcoffset(None) and start<finish, 'Invalid UTC capture interval')
     if run is not None:
@@ -84,6 +87,16 @@ def verify(root, key, run=None, attempt=None, app=None):
                 'Installed simulator source/fixture/runtime proof mismatch')
     else:
         require(re.fullmatch(r'[0-9a-f]{64}',receipt['installedSHA256']),'Invalid installed debug APK digest')
+        if hardened:
+            from android_anr import FILES, evidence
+            require(len(expected)==portrait_video.SCENES and receipt['builtSHA256']==receipt['installedSHA256'] and
+                    receipt['sourceSHA']==identity['sha'] and receipt['recipeSHA']==identity['recipe'] and
+                    receipt['fixtureSHA256']==proof['fixtureSHA256'] and receipt['gradleStoppedBeforeCapture'] is True and
+                    receipt['serial']==device['serial'] and device['guestCores']==3 and
+                    'Journal absent' in device['preinstallAdmission'] and 'observed for' in device['preinstallAdmission'],
+                    'Wrong exact portrait host or test APK proof')
+            require(set(FILES)<=paths.keys() and evidence(root,device['serial'])==proof['androidAnrProof'],
+                    'Native ANR evidence mismatch')
     rotation=0; raw_size=size
     if wide:
         from wide_fixture import CORE,PAGES,FORMS,OPTIONAL_PAGES
@@ -120,6 +133,11 @@ def verify(root, key, run=None, attempt=None, app=None):
                 0<chapter['maxInterframeSeconds']<=2,'Invalid video timing/geometry')
         require((chapter['encodedWidth'],chapter['encodedHeight'])==raw_size and chapter['rotationDegrees']==rotation,
                 'Native capture geometry differs from calibrated profile')
+        if hardened:
+            # Independently re-probe the actual original MP4, not producer claims.
+            from native import probe
+            observed=probe(p,size,rotation,platform='android')
+            require(all(chapter[k]==v for k,v in observed.items()),'Readback raw video proof differs')
         if ios_wide:
             require(re.fullmatch(r'[0-9a-f]{64}',chapter['nativeSHA256']) and
                     re.fullmatch(r'[0-9a-f]{64}',chapter['nativePacketSHA256']) and
@@ -133,7 +151,7 @@ def verify(root, key, run=None, attempt=None, app=None):
             require(math.isfinite(offset) and last<=offset<=duration+1.5,'Invalid coverage timestamp')
             last=offset; seen.append(entry['id'])
     require(len(seen)==len(set(seen)) and set(seen)==set(expected),'Missing/duplicate/unexpected scene coverage')
-    require(set(paths)==names|{'manifest.json','installed.json'},'Unexpected artifact file')
+    require(set(paths)==names|{'manifest.json','installed.json'}|(set(FILES) if hardened else set()),'Unexpected artifact file')
     print(f'Verified {len(names)} chapter(s), {len(seen)} scene(s), key {key}')
     return proof
 

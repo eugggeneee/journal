@@ -54,6 +54,7 @@ jobs:
       reuse_run: ${{ steps.plan.outputs.reuse_run }}
       reuse_attempt: ${{ steps.plan.outputs.reuse_attempt }}
       plan_id: ${{ steps.upload.outputs.artifact-id }}
+      portrait_hardened: ${{ steps.plan.outputs.portrait_hardened }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -101,6 +102,7 @@ jobs:
       AVD_DEVICE: ${{ inputs.profile == 'tablet-landscape' && 'pixel_tablet' || 'pixel_10' }}
       TZ: Europe/Minsk
       PYTHONDONTWRITEBYTECODE: '1'
+      JOURNAL_AVD_CORES: ${{ needs.plan.outputs.portrait_hardened == 'true' && '3' || '2' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -188,6 +190,14 @@ jobs:
             profiles=$("$manager" list device)
           fi
           grep -F "\"$AVD_DEVICE\"" <<< "$profiles"
+      - name: Admit exact beta28 portrait host
+        if: needs.plan.outputs.portrait_hardened == 'true'
+        run: |
+          set -euo pipefail
+          # Flutter 3.50.3 integration test has no prebuilt APK input. Warm only
+          # the official SDK; the test's own generated wrapper must still build.
+          (cd capture-app; flutter precache --android)
+          bash scripts/acceptance/android_host.sh --no-gradle-build
       - name: Записать Pixel или Pixel Tablet с анимациями
         if: inputs.platform == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -198,11 +208,13 @@ jobs:
           target: google_apis_playstore
           profile: ${{ env.AVD_DEVICE }}
           avd-name: ${{ inputs.profile == 'tablet-landscape' && 'Journal_PixelTablet_AppScreens' || 'Journal_Pixel10_AppScreens' }}
+          cores: ${{ needs.plan.outputs.portrait_hardened == 'true' && '3' || '2' }}
           ram-size: 4096M
           emulator-boot-timeout: 660
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none ${{ inputs.profile == 'tablet-landscape' && '-skin 2560x1600 -dpi-device 320' || '-skin 1080x2424 -dpi-device 420' }}
           disable-animations: false
-          script: python3 scripts/video/native.py capture --app capture-app --plan plan.json --out "$RUNNER_TEMP/video"
+          pre-emulator-launch-script: ${{ needs.plan.outputs.portrait_hardened == 'true' && 'bash scripts/acceptance/android_adb.sh start --host-diagnostics' || '' }}
+          script: ${{ needs.plan.outputs.portrait_hardened == 'true' && 'bash scripts/acceptance/android_adb.sh probe' || '' }} python3 scripts/video/native.py capture --app capture-app --plan plan.json --out "$RUNNER_TEMP/video"
       - name: Проверить манифест и точные байты перед загрузкой
         run: python3 scripts/video/video_manifest.py "$RUNNER_TEMP/video" --key '${{ needs.plan.outputs.key }}' --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --app capture-app
       - id: recording
@@ -212,6 +224,20 @@ jobs:
         with:
           name: journal-video-${{ inputs.platform }}-${{ inputs.profile }}-${{ inputs.theme }}-${{ needs.plan.outputs.key }}-a${{ github.run_attempt }}
           path: ${{ runner.temp }}/video/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - name: Preserve failed portrait originals and actual timing diagnostics
+        if: failure() && needs.plan.outputs.portrait_hardened == 'true'
+        run: |
+          python3 scripts/video/portrait_video.py --source "$RUNNER_TEMP/video" \
+            --target "$RUNNER_TEMP/video-unverified" --plan plan.json
+      - name: Upload unverified portrait diagnostics (not native evidence)
+        if: failure() && needs.plan.outputs.portrait_hardened == 'true'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: journal-video-unverified-${{ needs.plan.outputs.key }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/video-unverified/
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
@@ -245,6 +271,9 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ needs.plan.outputs.reuse_run || github.run_id }}
           path: sealed-video
+      - name: Prepare original video timing readback
+        if: needs.plan.outputs.portrait_hardened == 'true'
+        run: bash scripts/video/ensure_tools.sh
       - env:
           VIDEO_KEY: ${{ needs.plan.outputs.key }}
           VIDEO_RUN: ${{ needs.plan.outputs.reuse_run || github.run_id }}

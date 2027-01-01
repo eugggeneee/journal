@@ -25,6 +25,7 @@ from app_capture import scenes, digest  # noqa: E402
 from app_prepare import capture_clock, capture_artwork_args  # noqa: E402
 from app_release import identify, latest, SHA  # noqa: E402
 from video_profiles import profile as select_profile, artifact_prefix, require_compatible
+import portrait_video
 
 
 def require(ok, message):
@@ -113,6 +114,11 @@ def plan(channel, tag, expect, recipe, platform, theme, runner, profile="phone-p
     identity = {**meta, 'recipe': recipe, 'platform': platform, 'theme': theme, 'profile':profile,
                 'runner': runner if platform == 'ios' else 'ubuntu-latest',
                 'schema': 'journal-native-video-v1'}
+    if portrait_video.eligible(identity):
+        require(tag == portrait_video.TAG and expect == portrait_video.SOURCE,
+                'Hardened historical capture requires explicit exact beta28 tag and SHA')
+        identity['capturePolicy'] = portrait_video.POLICY
+    portrait_video.hardened(identity)
     identity['key'] = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return identity
 
@@ -318,6 +324,7 @@ class Chapters:
                 'Incomplete native recording or scene coverage')
         for part in self.parts:
             path=self.out/part['file']
+            print('Verifying original native chapter',path.name,flush=True)
             if self.orientation is not None:
                 from video_orientation import normalize
                 part.update(normalize(path,self.orientation))
@@ -338,6 +345,7 @@ class Chapters:
 def capture(app, out, identity):
     from video_manifest import validate_identity
     validate_identity(identity, identity['key'])
+    hardened=portrait_video.hardened(identity)
     require(os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted',
             'Only disposable hosted simulator/emulator is allowed')
     require(read('git','rev-parse','HEAD',cwd=app) == identity['sha'] and
@@ -360,6 +368,8 @@ def capture(app, out, identity):
         harness.write_text(instrument(harness.read_text(),theme,app))
         expected={theme+'/'+scene for scene in scenes(app)}
     require(expected and all(re.fullmatch(r'(light|dark)/[A-Za-z0-9-]+',s) for s in expected),'Invalid scene registry')
+    if hardened:
+        require(len(expected)==portrait_video.SCENES,'Incomplete exact beta28 portrait registry')
     if platform=='ios':
         from record import create_device
         from app_ios_evidence import observe
@@ -383,6 +393,11 @@ def capture(app, out, identity):
         devices=[line.split()[0] for line in read('adb','devices').splitlines() if line.strip().endswith('device')]
         require(len(devices)==1 and re.fullmatch(r'emulator-\d+',devices[0]),'Wrong disposable AVD')
         device=devices[0];adb=['adb','-s',device];shell=lambda *args:read(*adb,'shell',*args)
+        if hardened:
+            require(os.getenv('JOURNAL_AVD_CORES')=='3','Missing three-core guest admission')
+            admission=read(sys.executable,str(SCRIPTS.parent/'acceptance/android_ready.py'),'--serial',device,timeout=180)
+            require('observed for' in admission and 'Journal absent' in admission,'Missing cold guest launch evidence')
+            print(admission,flush=True)
         avd='Journal_PixelTablet_AppScreens' if tablet else 'Journal_Pixel10_AppScreens'
         require(shell('getprop','ro.boot.qemu.avd_name')==avd and shell('getprop','ro.build.version.sdk')=='36', 'Unexpected AVD identity')
         roots=[Path(os.environ['ANDROID_USER_HOME']),Path.home()/'.android']
@@ -404,6 +419,8 @@ def capture(app, out, identity):
         device_meta={'model':model,'environment':'Android Emulator','api':'36',
                      'fingerprint':shell('getprop','ro.build.fingerprint'),'displaySize':settings,
                      'configSHA256':hashlib.sha256(config).hexdigest()}
+        if hardened:
+            device_meta.update(serial=device,guestCores=3,preinstallAdmission=admission)
     device_meta.update(profile=selected,orientation=spec['orientation'],nativeFramebuffer=list(native_size),
                        videoFramebuffer=list(size))
     started_utc=datetime.now(timezone.utc).isoformat()
@@ -435,6 +452,17 @@ def capture(app, out, identity):
                         base=shell('pm','path',PACKAGE)
                         require(re.fullmatch(r'package:/data/app/[\w./=+~-]+/base\.apk',base),'Unknown installed app')
                         installed['installedSHA256']=shell('sha256sum',base.removeprefix('package:')).split()[0]
+                        if hardened:
+                            # Pinned Flutter test installs only after its generated test
+                            # wrapper APK is built. No prebuilt flag exists for this route.
+                            # Verify that exact APK before starting the first movie, then
+                            # stop its finished Gradle daemon while the VM runs the test.
+                            built=digest(app/'build/app/outputs/flutter-apk/app-debug.apk')
+                            require(installed['installedSHA256']==built,'Wrong actual installed test APK')
+                            subprocess.run(['bash','./gradlew','--stop'],cwd=app/'android',check=True,timeout=45)
+                            installed.update(builtSHA256=built,sourceSHA=identity['sha'],recipeSHA=identity['recipe'],
+                                fixtureSHA256=digest(harness),gradleStoppedBeforeCapture=True,serial=device)
+                            dump(out/'installed.json',installed)
                 writer.scene(key)
                 self.send_response(204)
                 self.end_headers()
@@ -443,8 +471,13 @@ def capture(app, out, identity):
                 self.send_error(500,'Native recording failed')
     server=HTTPServer(('127.0.0.1',8765),Handler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
+    anr=None
     try:
         if platform=='android':
+            if hardened:
+                from android_anr import AnrWindow
+                anr=AnrWindow(out,device)
+                anr.start()
             read(*adb,'reverse','tcp:8765','tcp:8765')
         cmd=['flutter','test','--no-pub','-d',device,'--reporter','expanded',
              '--dart-define=JOURNAL_VERSION='+identity['tag'][1:],
@@ -469,9 +502,25 @@ def capture(app, out, identity):
                'limits':'Native instrumented integration test, not signed APK/IPA; starts at first settled scene; '
                         'timestamps are host monotonic offsets, not frame-accurate edit marks; '
                         'split chapters have real gaps; mixed tap/drag and direct fixture setup.'}
+        if hardened:
+            proof['androidAnrProof']=anr.finish()
         dump(out/'manifest.json.tmp',proof)
         (out/'manifest.json.tmp').rename(out/'manifest.json')
+    except BaseException as exc:
+        if hardened:
+            writer.abort()
+            dump(out/'capture-failure.json',{'verified':False,'identity':identity,
+                'error':f'{type(exc).__name__}: {exc}','expectedScenes':sorted(expected),
+                'receivedScenes':sorted(writer.seen),'chapters':writer.parts})
+        raise
     finally:
+        if anr is not None and anr.proc is not None:
+            from android_anr import FILES
+            try:
+                if not (out/FILES[2]).exists(): anr.snapshot(FILES[2])
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                print('Failed to retain final ANR log:',exc,file=sys.stderr,flush=True)
+            finally: anr.stop()
         server.shutdown(); server.server_close(); writer.abort()
         if platform=='ios':
             for action in ('shutdown','delete'):
@@ -499,6 +548,7 @@ def main():
                 f.write(f'{key}={identity[key]}\n')
             for k in ('id','run','attempt'):
                 f.write(f'reuse_{k}={reuse[k] if reuse else ""}\n')
+            f.write(f'portrait_hardened={str(portrait_video.hardened(identity)).lower()}\n')
     else:
         capture(args.app.resolve(),args.out.resolve(),json.loads(args.plan.read_text()))
 
