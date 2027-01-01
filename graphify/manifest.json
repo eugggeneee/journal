@@ -1,6 +1,6 @@
 {
-  "commit": "f988ab5d663dac911b48d345e504f017646be59b",
-  "date": "2027-01-01T22:37:39+01:00",
+  "commit": "486c5c43a69aef3ca4bef3a51334ef79409e7a51",
+  "date": "2027-01-01T23:08:49+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/SOURCES.md": "9aa8007e631f8771dfe22d098ba63d8b2328b596",
@@ -777,7 +777,8 @@
     "scripts/release/ipa_info.py": "64ca7e6d7b46c2e0d781d79277e78aa01d52d20c",
     "scripts/release/make-keystore.sh": "3529ae1f56216b990c032ea9eb0abb8cfe7a0236",
     "scripts/release/native_android.py": "68cd7afd2e9726ce16a98c061d3fafc6fda669eb",
-    "scripts/release/native_app.py": "45e2000302bfb340024a6ab394b3abc0aa405ad8",
+    "scripts/release/native_app.py": "77d781e255e567d9ff0d37e2f06bd6ae2400da45",
+    "scripts/release/native_ios.py": "d703d979b26405ed697ec13c5fd2d1676aa8a22e",
     "scripts/release/native_probe.dart": "f7cfcf1401d21f6aec7240a1073128cd8230b3a3",
     "scripts/release/prepare_ipa.sh": "8038007d08ddaeac90be032acc0f2542d623254e",
     "scripts/release/proof_receipts.py": "8203ad02db0035f1d617d2ca1c06c738f542955b",
@@ -982,6 +983,7 @@
     "test/project/motion_review_test.py": "1e83d67d11f0bc8725b1b847ddad6c65dd95100a",
     "test/project/native_app_delivery_test.py": "b2468c74d2ab332f6e212e16b5d13fff6e5450ce",
     "test/project/native_frame_orientation_test.py": "635402e35db9091044167a0449c85cf5f4030eee",
+    "test/project/native_ios_delivery_test.py": "b0dc825e5ecb94b38d995212022d012a1d33251f",
     "test/project/native_video_test.py": "8f77d422a368240d4a8d09e4e957b85e8afd88f9",
     "test/project/owner_artifact_test.py": "2d22e4552019de22085d3c417ba6d2546244a329",
     "test/project/palette_gallery_test.py": "a0df4332be2237ec9ae8aa770ee40af098670fad",
@@ -1066,7 +1068,7 @@
     "test/ui/home_phase_shape_test.dart": "b21b1262da56d4a3431b8aec14173eaf0d2efb7e",
     "test/ui/home_recent_grade_card_test.dart": "a51e95909fe57ef988df8ea6aeb6db7f089efba6",
     "test/ui/home_schedule_motion_test.dart": "60ec8234833cffe847ffbdc835cd6950b86705dd",
-    "test/ui/home_state_contract_test.dart": "518627cd3dce5d1740036b265c7d96d0340d287e",
+    "test/ui/home_state_contract_test.dart": "b44821635c5a2bcbf0a1850899478fe9d8f3790b",
     "test/ui/home_status_chrome_test.dart": "c9018151ffbbc699b3cfb2a9abd9feefdba7dc85",
     "test/ui/home_timer_handoff_test.dart": "cd84085dd57c1c8573cc6b122449e0e629e97f37",
     "test/ui/journal_group_test.dart": "e2df940546283a565dc7324f5ce61eb13e12df84",
@@ -1151,6 +1153,6 @@
     "test/ui/week_strip_physics_test.dart": "b1df662a3d2be26f9b1e75842711ada02115b078",
     "test/ui/week_swipe_motion_test.dart": "3bf139d1c2060ec05a92f5ba2f5f37246c33bcfe"
   },
-  "treeSHA256": "e9f5316096238a346b14ea395592a7ba07541084a7f347336109d06f1b0adc79",
-  "graphSHA256": "1fb7a2d15bc927de794298b52e481b7a63203297b9cfedc04239bedc7a1e65ce"
+  "treeSHA256": "c843270dd898466998eface98a2f3a7cd8a528d9113d9a8aef7731557464a466",
+  "graphSHA256": "bfb57784bc41d3e27cc388b39b5a367444a62c291867bb21a3e23278f1c9f187"
 }
