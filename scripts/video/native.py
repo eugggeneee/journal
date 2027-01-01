@@ -155,12 +155,20 @@ def check_timeline(frames, duration):
     return max(gaps)
 
 
-def probe(path, size, rotation=0, *, platform=None, codec='h264'):
+def probe(path, size, rotation=0, *, platform=None, codec='h264', rejection=None):
     """Use actual decoded container timing, never a nominal encoder FPS."""
-    info = json.loads(read('ffprobe','-v','error','-show_streams','-show_format',
-                           '-show_frames','-show_entries',
-                           'stream=codec_type,codec_name,codec_tag_string,width,height:stream_tags=handler_name:stream_side_data=rotation:format=duration:frame=pts_time,best_effort_timestamp_time',
-                           '-of','json',str(path), timeout=180))
+    command = ('ffprobe','-v','error','-show_streams','-show_format',
+               '-show_frames','-show_entries',
+               'stream=codec_type,codec_name,codec_tag_string,width,height:stream_tags=handler_name:stream_side_data=rotation:format=duration:frame=pts_time,best_effort_timestamp_time',
+               '-of','json',str(path))
+    if rejection is None:
+        info = json.loads(read(*command, timeout=180))
+    else:
+        require(platform == 'ios' and rotation == 0, 'Rejected diagnostics require untouched iOS portrait media')
+        # Preserve the exact stdout bytes of this validating invocation, not
+        # a reconstructed or rounded presentation of the timestamp columns.
+        probe_bytes = subprocess.check_output(command, timeout=180)
+        info = json.loads(probe_bytes)
     streams = info.get('streams', [])
     videos = [s for s in streams if s.get('codec_type') == 'video']
     metadata = [s for s in streams if s.get('codec_type') != 'video']
@@ -180,7 +188,28 @@ def probe(path, size, rotation=0, *, platform=None, codec='h264'):
     # Presentation order from the decoder. B frames make packet order unsuitable.
     # best_effort can substitute DTS, hiding an original duplicate PTS.
     raw = [float(f['pts_time']) for f in info['frames']]
-    max_gap = max(check_timeline(raw, duration), check_timeline(frames, duration))
+    if rejection is None:
+        max_gap = max(check_timeline(raw, duration), check_timeline(frames, duration))
+    else:
+        from timeline_rejection import describe, retain
+        series = (('raw pts_time', raw), ('decoded best_effort_timestamp_time', frames))
+        gaps = []
+        for label, timestamps in series:
+            try:
+                gaps.append(check_timeline(timestamps, duration))
+            except ValueError as exc:
+                summary = {'failedSeries':label,
+                           'rawPTS':describe(raw,duration), 'decodedPTS':describe(frames,duration)}
+                reason = f'{exc} ({label})'
+                print('Rejected native timing: '+json.dumps(summary, sort_keys=True, allow_nan=False), flush=True)
+                try:
+                    retain(path, probe_bytes, summary, reason, rejection)
+                except Exception as diagnostic_error:
+                    # No diagnostic write failure may turn the rejected
+                    # capture into success or hide the original timing gate.
+                    print('Could not retain rejected native evidence: '+repr(diagnostic_error), flush=True)
+                raise ValueError(reason) from exc
+        max_gap = max(gaps)
     if metadata:
         from winscope import verify
         verify(path, frames)
@@ -234,6 +263,7 @@ class Chapters:
         self.process, self.current = None, None
         self.failure = None
         self.orientation = None
+        self.rejection = None
         self.wall_zero = time.monotonic()
 
     def start(self):
@@ -348,7 +378,12 @@ class Chapters:
             if self.orientation is not None:
                 from video_orientation import normalize
                 part.update(normalize(path,self.orientation))
-            part.update(probe(path,self.size,part.get('rotationDegrees',0),platform=self.platform,codec=self.codec))
+            options = {'platform':self.platform, 'codec':self.codec}
+            if self.rejection is not None:
+                require(self.platform == 'ios' and self.orientation is None,
+                        'Only untouched portrait media can be retained as original rejected evidence')
+                options['rejection'] = {**self.rejection, 'chapter':part}
+            part.update(probe(path,self.size,part.get('rotationDegrees',0),**options))
             offsets = [scene['wallOffsetSeconds'] for scene in part['scenes']]
             require(all(0 <= offset <= part['durationSeconds']+1.5 for offset in offsets),
                     f"Scene timestamp not inside native chapter {part['file']}: "
@@ -439,6 +474,10 @@ def capture(app, out, identity):
                        videoFramebuffer=list(size))
     started_utc=datetime.now(timezone.utc).isoformat()
     writer=Chapters(expected,out,platform,device,size,wait_ios=platform=='ios')
+    if platform == 'ios' and selected == 'phone-portrait':
+        # This separate directory is never a completed video artifact.
+        writer.rejection = {'directory':out.parent/'video-rejected', 'identity':identity,
+                            'run':os.environ['GITHUB_RUN_ID'], 'attempt':os.environ['GITHUB_RUN_ATTEMPT']}
     os.environ.update(TAG=identity['tag'],SOURCE_SHA=identity['sha'],RECIPE_SHA=identity['recipe'])
     os.environ['JOURNAL_APP_DEVICE_RECEIPT']=str(out/'installed.json')
     installed={}
