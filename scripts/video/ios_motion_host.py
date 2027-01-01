@@ -136,6 +136,22 @@ def authority_timeout(error,device):
             list(error.cmd)==['xcrun','simctl','get_app_container',device,PACKAGE,'app'])
 
 
+def capture_install_observation(out,device,report,*,include_host):
+    """Persist timing only AFTER HTTP rejection, before optional host probes."""
+    try:
+        _check_device(device)
+        write(out/'ios-tour-install-observation.json',dict(report, diagnosticOnly=True,device=device))
+    except Exception as diagnostic:
+        print('Could not retain failed install stage timing:',repr(diagnostic),flush=True)
+        return
+    if include_host:
+        try:
+            write(out/'ios-tour-install-observation-host.json',dict(diagnosticOnly=True,device=device,
+                                                                  host=host_resources()))
+        except Exception as diagnostic:
+            print('Could not retain failed install host resources:',repr(diagnostic),flush=True)
+
+
 def capture_timeout(out,device,stage,error):
     """A bounded failure-only observation AFTER the authoritative deadline.
 

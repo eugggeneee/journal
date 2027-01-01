@@ -8,9 +8,16 @@ test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 test "$#" -ge 1
 bash "$(dirname "$0")/android_adb.sh" reset
 test "$(nproc)" -ge 4
-for project in "$@"; do
-  (cd "$project"; timeout 45s bash ./gradlew --stop)
-done
+if [[ "$1" == --no-gradle-build ]]; then
+  test "$#" -eq 1
+  # The split launch consumer never runs Gradle before AVD boot; invoking
+  # an unwarmed wrapper here could download a Gradle distribution.
+  echo 'Launch-only build ran on a separate producer; no local Gradle build to stop'
+else
+  for project in "$@"; do
+    (cd "$project"; timeout 45s bash ./gradlew --stop)
+  done
+fi
 # Log actual availability, not nominal runner SKU or a performance claim.
 echo "Android AVD host: $(nproc) logical CPUs"
 grep -E '^(MemTotal|MemAvailable):' /proc/meminfo

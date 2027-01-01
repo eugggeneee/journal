@@ -21,6 +21,7 @@ class MotionReviewTest(unittest.TestCase):
                 SOURCE_SHA='test', RECIPE_SHA='test'):
             app = Path(tmp)
             out = app/'result'
+            out.mkdir()
             db = app/'build/ios/XCBuildData/build.db'
             db.parent.mkdir(parents=True)
             db.touch()
@@ -37,7 +38,7 @@ class MotionReviewTest(unittest.TestCase):
                     patch.object(record,'create_device') as boot, \
                     patch.object(subprocess,'run',return_value=Mock(returncode=0,stdout='123\n')) as probe:
                 with self.assertRaises(subprocess.TimeoutExpired):
-                    review.capture(app,out,'ios',True)
+                    review.ios_launch_build(app,out)
                 build.assert_called_once_with(review.IOS_BUILD,app,out/'ios-launch-build.log',1800)
                 boot.assert_not_called()
                 tour.assert_not_called()
@@ -45,6 +46,21 @@ class MotionReviewTest(unittest.TestCase):
                 failure = review.json.loads((out/'ios-launch-failure.json').read_text())
                 self.assertEqual(failure['workers'],['123 12 1 30:00 /path/xcodebuild'])
                 self.assertEqual(failure['databases']['build/ios/XCBuildData/build.db']['openPids'],[123])
+
+    def test_ios_missing_split_launch_admission_fails_before_simulator_or_tour(self):
+        import ios_launch_handoff as handoff
+        import record
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(review.os.environ,
+                GITHUB_ACTIONS='true', RUNNER_ENVIRONMENT='github-hosted', SOURCE_SHA='test', RECIPE_SHA='test'):
+            app=Path(tmp);out=app/'result';original=ValueError('missing verified producer')
+            with patch.object(review,'read',side_effect=lambda *a,**k:'' if 'diff' in a else 'test'), \
+                    patch.object(handoff,'retain',side_effect=original), \
+                    patch.object(review,'ios_launch_build') as local_build, \
+                    patch.object(record,'create_device') as simulator,self.assertRaises(ValueError) as got:
+                review.capture(app,out,'ios',True)
+            self.assertIs(got.exception,original)
+            simulator.assert_not_called();local_build.assert_not_called()
+            self.assertIn('launch-handoff', (out/'failure.txt').read_text())
 
     def test_ios_only_accepts_fresh_compiled_launch_executable(self):
         import ios_capture_supervisor as supervisor
@@ -68,7 +84,10 @@ class MotionReviewTest(unittest.TestCase):
 
     def test_build_uses_same_android_home_before_emulator_and_binds_installed_bytes(self):
         workflow = (ROOT/'.github/workflows/motion-review.yml').read_text()
-        step = workflow.index('motion_review.py build-launch --app capture-app')
+        producer = (ROOT/'.github/workflows/android-motion-launch.yml').read_text()
+        self.assertIn('motion_review.py build-launch --app capture-app',producer)
+        self.assertNotIn('motion_review.py build-launch --app capture-app',workflow)
+        step = workflow.index('android_launch_handoff.py consume')
         self.assertLess(workflow.index('>> "$GITHUB_ENV"'),step)
         self.assertLess(step,workflow.index('uses: reactivecircus/android-emulator-runner'))
         with tempfile.TemporaryDirectory() as tmp, patch.dict(review.os.environ,

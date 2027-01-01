@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import plistlib
 import re
 import time
 from queue import Empty, Queue
@@ -210,8 +211,8 @@ ANDROID_BUILD = ['flutter', 'build', 'apk', '--debug', '--no-pub', '--target=' +
 
 
 def launch_apk(app, *, build):
-    # The first Gradle build and SDK downloads used to compete with Pixel
-    # Launcher during boot. Bind the separate build step to this same job.
+    # The launch-only build now runs on its own worker. This receipt still
+    # binds the installed APK to the exact source and observer.
     require(os.environ['PLATFORM'] == 'android' and
             read('git', 'rev-parse', 'HEAD', cwd=app) == os.environ['SOURCE_SHA'] and
             read('git', 'rev-parse', 'HEAD', cwd=HERE) == os.environ['RECIPE_SHA'] and
@@ -250,10 +251,10 @@ def verify_ios_tour_kernel(receipt, device, built_hash, *, pid):
 
 
 def ios_launch_build(app, out):
-    # Launch and tour share Xcode's build database. Never start the second
-    # build after a failed first one, even when diagnostic tours are enabled.
+    # Producer-only launch build. The capture worker receives the sealed
+    # app outside its own Flutter tour's Xcode build database.
     from ios_capture_supervisor import run_native_command
-    require(not (app/IOS_BUNDLE).exists(), 'Expected clean launch build')
+    require(not (app/IOS_BUNDLE).exists() and not (app/IOS_BUNDLE).is_symlink(), 'Expected clean launch build')
     log = out/'ios-launch-build.log'
     try:
         run_native_command(IOS_BUILD, app, log, 1800)
@@ -273,6 +274,16 @@ def ios_launch_build(app, out):
         except (OSError, subprocess.SubprocessError) as error:
             report['diagnosticError'] = repr(error)
         dump(out/'ios-launch-failure.json', report)
+        raise
+
+
+def ios_launch_admission(app,out):
+    from ios_launch_handoff import retain
+    try:
+        bundle,handoff=retain(app,out)
+        return bundle,handoff['manifest']['binarySHA256'],digest(out/'launch-handoff.json')
+    except Exception as exc:
+        (out/'failure.txt').write_text('launch-handoff: '+repr(exc)+'\n')
         raise
 
 
@@ -311,24 +322,33 @@ def finish_ios_launch_stage(sim, device, stage, directory, result, video, resour
 
 
 
-def startup(app, out, platform, device, size, launch_events):
+def startup(app, out, platform, device, size, launch_events, *, launch_bundle=None, launch_sha=None):
     """Measure the first enabled, hit-testable primary control in a clean install and the same process."""
     ios = platform == 'ios'
     sim = ['xcrun', 'simctl']
     adb = ['adb', '-s', device]
     if ios:
         build = IOS_BUILD
-        bundle = app / IOS_BUNDLE
-        require(bundle.is_dir(), 'Missing simulator app')
+        bundle = launch_bundle
+        require(isinstance(bundle,Path) and bundle.name=='Runner.app' and bundle.is_dir() and
+                bundle.resolve(strict=True)==bundle and not bundle.is_relative_to(app.resolve()) and
+                isinstance(launch_sha,str) and re.fullmatch(r'[0-9a-f]{64}',launch_sha) and
+                (bundle/IOS_KERNEL).is_file() and digest(bundle/IOS_KERNEL)==launch_sha,
+                'Missing admitted external debug launch simulator app/kernel')
         read(*sim, 'install', device, str(bundle), timeout=180)
         launch = [*sim, 'launch', device, PACKAGE_ID]
         background = [*sim, 'launch', device, 'com.apple.Preferences']
         binary = Path(read(*sim, 'get_app_container', device, PACKAGE_ID, 'app'))
-        rel = 'Frameworks/App.framework/flutter_assets/kernel_blob.bin'
-        if not (binary/rel).is_file():
-            rel = 'Frameworks/App.framework/App'
-        signature = digest(binary/rel)
-        require(signature == digest(bundle/rel), 'Launch install mismatch')
+        # The split producer always supplies the exact DEBUG Dart kernel.
+        # No fallback to another Mach-O or stale launch build is admissible.
+        require(binary.is_absolute() and binary.suffix=='.app' and binary.is_dir() and not binary.is_symlink() and
+                binary.resolve(strict=True)!=bundle and (binary/IOS_KERNEL).is_file(),
+                'Missing actual installed debug launch kernel')
+        info=plistlib.loads((binary/'Info.plist').read_bytes())
+        require(info.get('CFBundleIdentifier')==PACKAGE_ID and info.get('CFBundleExecutable')=='Runner',
+                'Wrong installed simulator launch identity')
+        signature = digest(binary/IOS_KERNEL)
+        require(signature == launch_sha and signature == digest(bundle/IOS_KERNEL), 'Launch install mismatch')
     else:
         build = ANDROID_BUILD
         apk = launch_apk(app, build=False)
@@ -617,11 +637,21 @@ def capture(app, out, platform, changed):
     if ios:
         from record import create_device
         from app_ios_evidence import motion_observer
-        ios_launch_build(app, out)
+        launch_bundle,launch_sha,launch_handoff_sha = ios_launch_admission(app,out)
         device, metadata = create_device(spec['model'])
+        metadata['launchHandoffSHA256'] = launch_handoff_sha
     else:
         from android_app import ensure_focus, view_metrics, PACKAGE
+        from android_launch_handoff import retain, retire
+        # The independently verified producer handoff is mandatory, with no
+        # same-runner fallback build or guessed artifact.
+        try:
+            handoff = retain(app,out)
+        except Exception as exc:
+            (out/'failure.txt').write_text('launch-handoff: '+repr(exc)+'\n')
+            raise
         device, metadata = emulator(out)
+        metadata['launchHandoffSHA256'] = digest(out/'launch-handoff.json')
         adb = ['adb', '-s', device]
 
         def shell(*args):
@@ -704,10 +734,18 @@ def capture(app, out, platform, changed):
             except Exception as error:
                 writer.failure = str(error)
                 self.send_error(500, 'Native observation failed')
-                if ios and key == 'install-ready' and ios_motion_host.authority_timeout(error,device):
-                    # Only after a failed authoritative query and its HTTP500.
-                    # No alternate installed-app witness or extended deadline.
-                    ios_motion_host.capture_timeout(out,device,'tour',error)
+                if ios and phase == 'tour' and key == 'install-ready':
+                    # The shared 35s authority deadline has not changed. Only
+                    # after the HTTP500 retain the original stage timings,
+                    # before attempting any optional host diagnostics.
+                    authority_timeout = ios_motion_host.authority_timeout(error,device)
+                    report = observe_install.failure_diagnostic()
+                    if report is not None:
+                        ios_motion_host.capture_install_observation(out,device,report,
+                                                                    include_host=not authority_timeout)
+                    if authority_timeout:
+                        # No alternate installed-app witness or extended deadline.
+                        ios_motion_host.capture_timeout(out,device,'tour',error)
 
     server = HTTPServer(('127.0.0.1', 8765), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -729,7 +767,11 @@ def capture(app, out, platform, changed):
             read(*adb, 'reverse', 'tcp:8765', 'tcp:8765')
         launch_error = None
         try:
-            launch, video = startup(app, out, platform, device, spec['encodedFramebuffer'], pending)
+            if ios:
+                launch, video = startup(app, out, platform, device, spec['encodedFramebuffer'], pending,
+                                        launch_bundle=launch_bundle,launch_sha=launch_sha)
+            else:
+                launch, video = startup(app, out, platform, device, spec['encodedFramebuffer'], pending)
             require(pending.empty(), 'Duplicate launch event')
         except Exception as exc:
             # Keep the diagnostic tour independent. This run must still fail.
@@ -756,6 +798,15 @@ def capture(app, out, platform, changed):
                     raise launch_error from readiness
                 raise
             observe_install = motion_observer(device, app)
+        else:
+            # The launch producer's debug signature is isolated. Never let
+            # Flutter retry a conflicting install or remove an unknown app.
+            # Both completed launch lifecycles use the same original install.
+            if launch_error is not None:
+                raise launch_error
+            retired = retire(adb,launch,handoff['manifest']['binarySHA256'],lifecycle=lifecycle)
+            dump(out/'launch-retired.json',retired)
+            metadata['launchRetiredSHA256'] = digest(out/'launch-retired.json')
         phase = 'tour'
         command = ['flutter', 'test', '--no-pub', '-d', device, '--reporter', 'expanded',
                    '--dart-define=REVIEW_DEVICE=true', '--dart-define=REVIEW_CHANGED=' + str(changed).lower(),
@@ -893,6 +944,8 @@ def verify(out):
     changed = os.environ['SIDE'] == 'candidate'
     require(r['changed'] is changed and changed == (r['source'] == r['recipe']), 'Wrong side')
     if r['target'] == 'android':
+        from android_launch_handoff import verify as verify_handoff
+        verify_handoff(out,r)
         from android_anr import evidence
         command = r['command']
         require(command.count('-d') == 1 and
@@ -954,6 +1007,8 @@ def verify(out):
             'No independent recording process')
     receipt = json.loads((out/'installed.json').read_text())
     if r['target'] == 'ios':
+        from ios_launch_handoff import verify as verify_ios_handoff
+        verify_ios_handoff(out,r)
         verify_ios_tour_kernel(receipt, r['chapters'][0]['device'], tour['builtKernelSHA256'],
                                pid=events[phases(r['scenes'])[0]]['pid'])
         require(receipt['bundleID'] == PACKAGE_ID and receipt['sourceSHA'] == r['source'] and
@@ -967,7 +1022,7 @@ def verify(out):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['prepare', 'build-launch', 'record', 'verify'])
+    parser.add_argument('command', choices=['prepare', 'build-launch', 'build-ios-launch', 'record', 'verify'])
     parser.add_argument('--app', type=Path)
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
@@ -983,6 +1038,12 @@ if __name__ == '__main__':
             install_harness(app)
         elif args.command == 'build-launch':
             launch_apk(app, build=True)
+        elif args.command == 'build-ios-launch':
+            from ios_launch_handoff import context, BUILD_DIR
+            context(app)
+            build_out=Path(os.environ['RUNNER_TEMP'])/BUILD_DIR
+            build_out.mkdir(exist_ok=False)
+            ios_launch_build(app,build_out)
         else:
             capture(app, Path(os.environ['RUNNER_TEMP'])/'motion-review', os.environ['PLATFORM'],
                     os.environ['SIDE'] == 'candidate')

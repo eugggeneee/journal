@@ -151,13 +151,39 @@ class HostReadiness(unittest.TestCase):
         self.assertFalse(host.authority_timeout(subprocess.TimeoutExpired(
             ['xcrun','simctl','get_app_container','foreign','eugggeneee.journal','app'],35),UDID))
 
+    def test_cumulative_observation_failure_keeps_timing_before_optional_aggregate_host(self):
+        report=dict(deadlineSeconds=35,elapsedSeconds=41,livePID=44,error='TimeoutError',stages=[])
+        path=self.out/'ios-tour-install-observation.json'
+        def resources():
+            self.assertTrue(path.is_file())
+            self.assertEqual(json.loads(path.read_text()),dict(report,diagnosticOnly=True,device=UDID))
+            return {'scope':'host-read-only'}
+        with patch.object(host,'host_resources',side_effect=resources) as aggregate, \
+                patch.object(host,'registry') as registry:
+            host.capture_install_observation(self.out,UDID,report,include_host=True)
+        aggregate.assert_called_once_with()
+        registry.assert_not_called()
+        proof=json.loads((self.out/'ios-tour-install-observation-host.json').read_text())
+        self.assertEqual(proof,dict(diagnosticOnly=True,device=UDID,host={'scope':'host-read-only'}))
+        self.assertFalse((self.out/'installed.json').exists())
+        # A duplicate failure cannot overwrite the first original report.
+        with patch.object(host,'host_resources') as aggregate:
+            host.capture_install_observation(self.out,UDID,dict(report,elapsedSeconds=99),include_host=True)
+        aggregate.assert_not_called()
+        self.assertEqual(json.loads(path.read_text())['elapsedSeconds'],41)
+        path.unlink()
+        with patch.object(host,'host_resources') as aggregate:
+            host.capture_install_observation(self.out,UDID,report,include_host=False)
+        aggregate.assert_not_called()
+        self.assertEqual(json.loads(path.read_text())['error'],'TimeoutError')
+
     def test_tour_registry_failure_preserves_primary_launch_failure(self):
         launch_error=ValueError('original native encoder rejection')
         readiness=RuntimeError('Native simulator app registry not ready')
         with patch.dict(motion.os.environ,dict(GITHUB_ACTIONS='true',RUNNER_ENVIRONMENT='github-hosted',
                        SOURCE_SHA='x',RECIPE_SHA='x')), \
                 patch.object(motion,'read',side_effect=lambda *a,**k:'' if 'diff' in a else 'x'), \
-                patch.object(motion,'ios_launch_build'),patch.object(record,'create_device',return_value=(UDID,{})), \
+                patch.object(motion,'ios_launch_admission',return_value=(self.root/'Runner.app','f'*64,'a'*64)),patch.object(record,'create_device',return_value=(UDID,{})), \
                 patch.object(motion,'AppleReview',return_value=Mock(failure=None)), \
                 patch.object(motion,'HTTPServer'),patch.object(motion.threading,'Thread'), \
                 patch.object(motion,'dispose_ios_capture'), \
@@ -177,7 +203,7 @@ class HostReadiness(unittest.TestCase):
         with patch.dict(motion.os.environ,dict(GITHUB_ACTIONS='true',RUNNER_ENVIRONMENT='github-hosted',
                        SOURCE_SHA='x',RECIPE_SHA='x')), \
                 patch.object(motion,'read',side_effect=lambda *a,**k:'' if 'diff' in a else 'x'), \
-                patch.object(motion,'ios_launch_build'),patch.object(record,'create_device',return_value=(UDID,{})), \
+                patch.object(motion,'ios_launch_admission',return_value=(self.root/'Runner.app','f'*64,'a'*64)),patch.object(record,'create_device',return_value=(UDID,{})), \
                 patch.object(motion,'AppleReview',return_value=Mock(failure=None)), \
                 patch.object(motion,'HTTPServer'),patch.object(motion.threading,'Thread'), \
                 patch.object(motion,'dispose_ios_capture') as dispose, \

@@ -16,9 +16,14 @@ on:
     paths:
       - 'scripts/screenshots/capture_input.py'
       - '.github/workflows/motion-review.yml'
+      - '.github/workflows/android-motion-launch.yml'
+      - 'scripts/video/android_launch_handoff.py'
       - 'scripts/video/motion_review*'
       - 'scripts/video/SimulatorWindow.swift'
       - 'scripts/video/ios_motion_host.py'
+      - 'scripts/screenshots/app_ios_evidence.py'
+      - 'scripts/video/ios_launch_handoff.py'
+      - '.github/workflows/ios-motion-launch.yml'
       - 'scripts/video/window_capture.py'
       - 'scripts/video/launch_clock.py'
       - 'scripts/video/android_anr.py'
@@ -55,8 +60,64 @@ jobs:
           REQUESTED_SHA: ${{ inputs.source_sha }}
           MERGED_PR: ${{ inputs.candidate_pr }}
         run: python3 scripts/screenshots/merged_qa.py
-  compare:
+  android_launch_baseline:
     needs: merged_identity
+    if: >-
+      !cancelled() && github.repository == 'eugggeneee/journal' &&
+      ((github.event_name == 'pull_request' && needs.merged_identity.result == 'skipped' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'eugggeneee' &&
+      github.actor == 'eugggeneee' && startsWith(github.head_ref, 'beta/')) ||
+      (github.event_name == 'workflow_dispatch' && needs.merged_identity.result == 'success'))
+    uses: ./.github/workflows/android-motion-launch.yml
+    with:
+      source_sha: ${{ needs.merged_identity.outputs.baseline || github.event.pull_request.base.sha }}
+      recipe_sha: ${{ needs.merged_identity.outputs.source || github.event.pull_request.head.sha }}
+      side: baseline
+  android_launch_candidate:
+    needs: merged_identity
+    if: >-
+      !cancelled() && github.repository == 'eugggeneee/journal' &&
+      ((github.event_name == 'pull_request' && needs.merged_identity.result == 'skipped' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'eugggeneee' &&
+      github.actor == 'eugggeneee' && startsWith(github.head_ref, 'beta/')) ||
+      (github.event_name == 'workflow_dispatch' && needs.merged_identity.result == 'success'))
+    uses: ./.github/workflows/android-motion-launch.yml
+    with:
+      source_sha: ${{ needs.merged_identity.outputs.source || github.event.pull_request.head.sha }}
+      recipe_sha: ${{ needs.merged_identity.outputs.source || github.event.pull_request.head.sha }}
+      side: candidate
+  ios_launch_baseline:
+    needs: merged_identity
+    if: >-
+      !cancelled() && github.repository == 'eugggeneee/journal' &&
+      ((github.event_name == 'pull_request' && needs.merged_identity.result == 'skipped' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'eugggeneee' &&
+      github.actor == 'eugggeneee' && startsWith(github.head_ref, 'beta/')) ||
+      (github.event_name == 'workflow_dispatch' && needs.merged_identity.result == 'success'))
+    uses: ./.github/workflows/ios-motion-launch.yml
+    with:
+      source_sha: ${{ needs.merged_identity.outputs.baseline || github.event.pull_request.base.sha }}
+      recipe_sha: ${{ needs.merged_identity.outputs.source || github.event.pull_request.head.sha }}
+      side: baseline
+  ios_launch_candidate:
+    needs: merged_identity
+    if: >-
+      !cancelled() && github.repository == 'eugggeneee/journal' &&
+      ((github.event_name == 'pull_request' && needs.merged_identity.result == 'skipped' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'eugggeneee' &&
+      github.actor == 'eugggeneee' && startsWith(github.head_ref, 'beta/')) ||
+      (github.event_name == 'workflow_dispatch' && needs.merged_identity.result == 'success'))
+    uses: ./.github/workflows/ios-motion-launch.yml
+    with:
+      source_sha: ${{ needs.merged_identity.outputs.source || github.event.pull_request.head.sha }}
+      recipe_sha: ${{ needs.merged_identity.outputs.source || github.event.pull_request.head.sha }}
+      side: candidate
+  compare:
+    needs: [merged_identity, android_launch_baseline, android_launch_candidate, ios_launch_baseline, ios_launch_candidate]
     if: >-
       !cancelled() && github.repository == 'eugggeneee/journal' &&
       ((github.event_name == 'pull_request' && needs.merged_identity.result == 'skipped' &&
@@ -78,6 +139,9 @@ jobs:
       group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.platform == 'ios' && 'serial' || matrix.side }}
       queue: max
     timeout-minutes: 100
+    permissions:
+      contents: read
+      actions: read
     env:
       SOURCE_SHA: ${{ matrix.side == 'candidate' && (needs.merged_identity.outputs.source || github.event.pull_request.head.sha) || (needs.merged_identity.outputs.baseline || github.event.pull_request.base.sha) }}
       RECIPE_SHA: ${{ needs.merged_identity.outputs.source || github.event.pull_request.head.sha }}
@@ -156,6 +220,26 @@ jobs:
             wrong = base.keys.reject { |k| base.fetch(k).slice(*fields) == actual.fetch(k, {}).slice(*fields) }
             abort("Changed source dependencies: #{wrong.join(", ")}") unless wrong.empty?
           ' "$RUNNER_TEMP/source.lock" pubspec.lock
+      - name: Получить и проверить точный Runner.app запуска из текущего прогона
+        if: matrix.platform == 'ios'
+        timeout-minutes: 8
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_ID: ${{ needs.ios_launch_baseline.outputs.artifact_id }}
+          BASELINE_DIGEST: ${{ needs.ios_launch_baseline.outputs.artifact_digest }}
+          BASELINE_ATTEMPT: ${{ needs.ios_launch_baseline.outputs.producer_attempt }}
+          CANDIDATE_ID: ${{ needs.ios_launch_candidate.outputs.artifact_id }}
+          CANDIDATE_DIGEST: ${{ needs.ios_launch_candidate.outputs.artifact_digest }}
+          CANDIDATE_ATTEMPT: ${{ needs.ios_launch_candidate.outputs.producer_attempt }}
+        run: |
+          set -euo pipefail
+          case "$SIDE" in
+            baseline) artifact=$BASELINE_ID; digest=$BASELINE_DIGEST; attempt=$BASELINE_ATTEMPT;;
+            candidate) artifact=$CANDIDATE_ID; digest=$CANDIDATE_DIGEST; attempt=$CANDIDATE_ATTEMPT;;
+            *) exit 1;;
+          esac
+          python3 scripts/video/ios_launch_handoff.py consume --app capture-app \
+            --artifact-id "$artifact" --artifact-digest "$digest" --producer-attempt "$attempt"
       - name: Собрать проверку окна Simulator
         if: matrix.platform == 'ios'
         run: |
@@ -184,13 +268,29 @@ jobs:
             profiles=$("$manager" list device)
           fi
           grep -F "\"$AVD_DEVICE\"" <<< "$profiles"
-      - name: Собрать APK запуска до старта эмулятора
+      - name: Получить и проверить точный APK запуска из текущего прогона
         if: matrix.platform == 'android'
-        timeout-minutes: 31
-        run: python3 scripts/video/motion_review.py build-launch --app capture-app
+        timeout-minutes: 8
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_ID: ${{ needs.android_launch_baseline.outputs.artifact_id }}
+          BASELINE_DIGEST: ${{ needs.android_launch_baseline.outputs.artifact_digest }}
+          BASELINE_ATTEMPT: ${{ needs.android_launch_baseline.outputs.producer_attempt }}
+          CANDIDATE_ID: ${{ needs.android_launch_candidate.outputs.artifact_id }}
+          CANDIDATE_DIGEST: ${{ needs.android_launch_candidate.outputs.artifact_digest }}
+          CANDIDATE_ATTEMPT: ${{ needs.android_launch_candidate.outputs.producer_attempt }}
+        run: |
+          set -euo pipefail
+          case "$SIDE" in
+            baseline) artifact=$BASELINE_ID; digest=$BASELINE_DIGEST; attempt=$BASELINE_ATTEMPT;;
+            candidate) artifact=$CANDIDATE_ID; digest=$CANDIDATE_DIGEST; attempt=$CANDIDATE_ATTEMPT;;
+            *) exit 1;;
+          esac
+          python3 scripts/video/android_launch_handoff.py consume --app capture-app \
+            --artifact-id "$artifact" --artifact-digest "$digest" --producer-attempt "$attempt"
       - name: Освободить ресурсы сборки перед холодной загрузкой
         if: matrix.platform == 'android'
-        run: bash scripts/acceptance/android_host.sh capture-app/android
+        run: bash scripts/acceptance/android_host.sh --no-gradle-build
       - name: Записать Pixel 10 с анимациями
         if: matrix.platform == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d

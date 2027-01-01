@@ -66,6 +66,7 @@ class IOSMotionInstall(unittest.TestCase):
             self.assertFalse(self.receipt.exists())
             self.time+=1000  # Building the tour is not part of the authority budget.
             live.begin(44)
+            self.assertIsNone(live.failure_diagnostic())
             self.assertTrue(live.started)
             self.assertEqual([x[-1] for x in self.calls],[45,43,35,33])
             self.assertFalse(self.receipt.exists())  # Still only provisional.
@@ -130,6 +131,49 @@ class IOSMotionInstall(unittest.TestCase):
                 return digest(path)
             with patch.object(evidence,'digest',side_effect=slow_digest),self.assertRaises(TimeoutError):
                 live.begin(45)
+            self.assertFalse(self.receipt.exists())
+
+    def test_failed_observation_diagnostics_distinguish_cumulative_hash_and_query_deadlines(self):
+        digest=evidence.digest
+        def slow_kernel(path):
+            self.time += 40 if path==self.kernel else 1
+            return digest(path)
+        with patch.object(evidence.time,'monotonic',side_effect=lambda:self.time), \
+                patch.object(evidence.subprocess,'check_output',side_effect=self.query), \
+                patch.object(evidence,'digest',side_effect=slow_kernel):
+            live=evidence.motion_observer(UDID,self.app)
+            self.assertIsNone(live.failure_diagnostic())
+            with self.assertRaisesRegex(TimeoutError,'exceeded native lookup budget'):
+                live.begin(44)
+            report=live.failure_diagnostic()
+            self.assertEqual(report['deadlineSeconds'],35)
+            self.assertEqual(report['livePID'],44)
+            self.assertEqual(report['error'],'TimeoutError')
+            self.assertGreater(report['elapsedSeconds'],35)
+            stages={r['stage']:r for r in report['stages']}
+            self.assertEqual(stages['get-app-container']['durationSeconds'],2)
+            self.assertEqual(stages['source-lock-git']['durationSeconds'],2)
+            self.assertEqual(stages['installed-kernel-hash']['durationSeconds'],40)
+            self.assertEqual(stages['installed-kernel-hash']['status'],'returned')
+            self.assertEqual(stages['verify-deadline']['error'],'TimeoutError')
+            self.assertEqual([x[-1] for x in self.calls],[45,43,35,33])
+            self.assertFalse(self.receipt.exists())
+            self.assertNotIn(str(self.bundle),json.dumps(report))
+        def timed_query(args,**kwargs):
+            if 'get_app_container' in args:
+                self.time+=kwargs['timeout']
+                raise subprocess.TimeoutExpired(args,kwargs['timeout'])
+            return self.query(args,**kwargs)
+        with patch.object(evidence.time,'monotonic',side_effect=lambda:self.time), \
+                patch.object(evidence.subprocess,'check_output',side_effect=timed_query):
+            live=evidence.motion_observer(UDID,self.app)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                live.begin(45)
+            report=live.failure_diagnostic()
+            self.assertEqual(report['error'],'TimeoutExpired')
+            self.assertEqual(report['elapsedSeconds'],35)
+            self.assertEqual(report['stages'],[dict(stage='get-app-container',startedSeconds=0,
+                durationSeconds=35,status='failed',error='TimeoutExpired')])
             self.assertFalse(self.receipt.exists())
 
     def test_does_not_read_app_data_or_use_an_unbooted_or_ambiguous_device(self):
@@ -245,10 +289,11 @@ class IOSMotionInstall(unittest.TestCase):
                          SOURCE_SHA='test',RECIPE_SHA='test')), \
                     patch.object(motion,'read',side_effect=lambda *a,**k:
                                  '' if 'diff' in a else '0:01' if a[0]=='ps' else 'test'), \
-                    patch.object(motion,'ios_launch_build'),patch.object(record,'create_device',
+                    patch.object(motion,'ios_launch_admission',return_value=(self.app/'Runner.app','f'*64,'a'*64)),patch.object(record,'create_device',
                         return_value=(UDID,{})),patch.object(motion,'startup',return_value=({},None)), \
                     patch.object(motion.ios_motion_host,'preflight'), \
                     patch.object(motion.ios_motion_host,'capture_timeout') as diagnostic, \
+                    patch.object(motion.ios_motion_host,'capture_install_observation') as timing, \
                     patch.object(motion,'AppleReview',return_value=Mock(failure=None)), \
                     patch.object(motion,'HTTPServer',side_effect=bind), \
                     patch.object(motion,'dispose_ios_capture',side_effect=stop), \
@@ -260,8 +305,13 @@ class IOSMotionInstall(unittest.TestCase):
                 diagnostic.assert_called_once()
                 self.assertEqual(diagnostic.call_args.args[:3],(output,UDID,'tour'))
                 self.assertIsInstance(diagnostic.call_args.args[3],subprocess.TimeoutExpired)
+                timing.assert_called_once()
+                self.assertEqual(timing.call_args.args[:2],(output,UDID))
+                self.assertEqual(timing.call_args.args[2]['stages'][0]['error'],'TimeoutExpired')
+                self.assertFalse(timing.call_args.kwargs['include_host'])
             else:
                 diagnostic.assert_not_called()
+                timing.assert_not_called()
 
     def test_group_exit_waits_for_live_members_not_zombies_or_other_groups(self):
         leader=Mock(pid=321)

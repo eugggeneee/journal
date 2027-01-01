@@ -1,0 +1,130 @@
+name: Immutable iOS motion debug launch build
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        type: string
+        required: true
+      recipe_sha:
+        type: string
+        required: true
+      side:
+        type: string
+        required: true
+    outputs:
+      artifact_id:
+        value: ${{ jobs.build.outputs.artifact_id }}
+      artifact_digest:
+        value: ${{ jobs.build.outputs.artifact_digest }}
+      producer_attempt:
+        value: ${{ jobs.build.outputs.producer_attempt }}
+permissions:
+  contents: read
+jobs:
+  build:
+    if: >-
+      github.repository == 'eugggeneee/journal' && github.actor == 'eugggeneee' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'eugggeneee' && startsWith(github.head_ref, 'beta/')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.triggering_actor == 'eugggeneee'))
+    runs-on: macos-15-intel
+    concurrency:
+      group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-serial
+      queue: max
+    timeout-minutes: 55
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      producer_attempt: ${{ steps.receipt.outputs.producer_attempt }}
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      RECIPE_SHA: ${{ inputs.recipe_sha }}
+      PLATFORM: ios
+      SIDE: ${{ inputs.side }}
+      TZ: Europe/Minsk
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.RECIPE_SHA }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            /docs/logo-dark.png
+            /assets/brand/
+            !/design/
+            !/graphify/
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: false
+      - name: Подготовить тот же исходный fixture без Simulator
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          case "$SIDE" in
+            baseline) [[ "$SOURCE_SHA" != "$RECIPE_SHA" ]];;
+            candidate) [[ "$SOURCE_SHA" == "$RECIPE_SHA" ]];;
+            *) exit 1;;
+          esac
+          echo "Runner ${ImageOS:-unknown} ${ImageVersion:-unknown} $(uname -m) ${RUNNER_ARCH:-unknown} macOS $(sw_vers -productVersion)"
+          bash scripts/icons/select_xcode.sh
+          test "$(uname -m)" = x86_64
+          test "${RUNNER_ARCH:-}" = X64
+          [[ "$(sw_vers -productVersion)" == 15.* ]]
+          test "$(xcodebuild -version)" = $'Xcode 26.3\nBuild version 17C529'
+          test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 26.2
+          test -d "$(xcode-select -p)/Applications/Simulator.app"
+          cd capture-app
+          git show HEAD:pubspec.lock > "$RUNNER_TEMP/source.lock"
+          flutter create --no-pub --platforms=ios --org eugggeneee --project-name journal .
+          python3 scripts/icons/setup_ios.py
+          cp "$RUNNER_TEMP/source.lock" pubspec.lock
+          JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 scripts/screenshots/prepare.py "$PWD"
+          python3 ../scripts/video/motion_review.py prepare --app "$PWD"
+          flutter pub get
+          ruby -ryaml -e '
+            base, actual = ARGV.map { |p| YAML.safe_load_file(p).fetch("packages") }
+            fields = %w[source version description]
+            wrong = base.keys.reject { |k| base.fetch(k).slice(*fields) == actual.fetch(k, {}).slice(*fields) }
+            abort("Changed source dependencies: #{wrong.join(", ")}") unless wrong.empty?
+          ' "$RUNNER_TEMP/source.lock" pubspec.lock
+      - name: Собрать launch-only debug Runner.app на отдельном worker
+        timeout-minutes: 31
+        run: python3 scripts/video/motion_review.py build-ios-launch --app capture-app
+      - name: Подтвердить исходники, SDK, Mach-O, подпись и TAR Runner.app
+        id: receipt
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          python3 scripts/video/ios_launch_handoff.py pack --app capture-app --out "$RUNNER_TEMP/ios-launch-artifact"
+          echo "producer_attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        id: upload
+        timeout-minutes: 8
+        with:
+          name: motion-launch-ios-${{ env.SIDE }}-${{ env.RECIPE_SHA }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-launch-artifact/
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+      - name: Сохранить ошибки отдельной сборки Runner.app
+        if: failure()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        timeout-minutes: 4
+        with:
+          name: motion-launch-ios-diagnostics-${{ env.SIDE }}-${{ env.RECIPE_SHA }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-motion-launch-build/
+          if-no-files-found: warn
+          retention-days: 3

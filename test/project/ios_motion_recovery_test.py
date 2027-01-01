@@ -1,5 +1,6 @@
 """Host regressions for a0f0f72 launch/frame failures. No native capture here."""
 import json
+import plistlib
 from pathlib import Path
 from queue import Empty
 import subprocess
@@ -28,10 +29,14 @@ class IOSMotionRecovery(unittest.TestCase):
         self.out.mkdir()
         (self.app/motion.LAUNCH).parent.mkdir(parents=True)
         (self.app/motion.LAUNCH).write_text('observer fixture')
-        self.bundle=self.app/motion.IOS_BUNDLE
-        kernel=self.bundle/motion.IOS_KERNEL
-        kernel.parent.mkdir(parents=True)
-        kernel.write_bytes(b'host fixture')
+        self.bundle=self.root/'producer'/'Runner.app'
+        self.installed=self.root/'simulator'/'Runner.app'
+        for bundle in (self.bundle,self.installed):
+            kernel=bundle/motion.IOS_KERNEL
+            kernel.parent.mkdir(parents=True)
+            kernel.write_bytes(b'host fixture')
+            (bundle/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleIdentifier=motion.PACKAGE_ID,CFBundleExecutable='Runner')))
+        self.launch_sha=motion.digest(self.bundle/motion.IOS_KERNEL)
         self.env=patch.dict(motion.os.environ,dict(SOURCE_SHA='a'*40,RECIPE_SHA='b'*40))
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -42,7 +47,7 @@ class IOSMotionRecovery(unittest.TestCase):
         self.second=dict(self.first,name='resume',entryUs=40,afterFirstRasterUs=42,pausedUs=20,resumedUs=30)
 
     def simctl(self,*cmd,**kwargs):
-        if cmd[2]=='get_app_container': return str(self.bundle)
+        if cmd[2]=='get_app_container': return str(self.installed)
         if cmd[2]=='install': return ''
         if cmd[2]=='terminate':
             self.terminations.append(cmd)
@@ -62,7 +67,8 @@ class IOSMotionRecovery(unittest.TestCase):
                     'eugggeneee.journal: 44','com.apple.Preferences: 66','eugggeneee.journal: 44',
                     'com.apple.Preferences: 66']), \
                 patch.object(motion.time,'sleep'),self.assertRaises(subprocess.TimeoutExpired) as ctx:
-            motion.startup(self.app,self.out,'ios',UDID,window.SIZE,self.receipts)
+            motion.startup(self.app,self.out,'ios',UDID,window.SIZE,self.receipts,
+                           launch_bundle=self.bundle,launch_sha=self.launch_sha)
         self.assertIs(ctx.exception,failed)
         self.assertEqual(len(self.terminations),1)
         self.assertEqual(json.loads((self.out/'launch/lifecycle.json').read_text())['recorded'],{})
@@ -79,11 +85,39 @@ class IOSMotionRecovery(unittest.TestCase):
                 patch.object(motion,'launch_status',return_value='eugggeneee.journal: 44'), \
                 patch.object(motion,'AppleReview',return_value=self.video), \
                 self.assertRaisesRegex(TimeoutError,'measured cold'):
-            motion.startup(self.app,self.out,'ios',UDID,window.SIZE,self.receipts)
+            motion.startup(self.app,self.out,'ios',UDID,window.SIZE,self.receipts,
+                           launch_bundle=self.bundle,launch_sha=self.launch_sha)
         self.assertEqual(len(self.terminations),1)
         report=json.loads((self.out/'launch/measured-cleanup-errors.json').read_text())
         self.assertEqual(report[0]['step'],'terminate')
         self.assertIn('CalledProcessError(3',report[0]['error'])
+
+    def test_launch_requires_actual_fresh_selected_install_kernel_no_fallback(self):
+        # A missing or different exact native DEBUG kernel never promotes a
+        # Mach-O fallback, stale producer path, or source build directory.
+        for kind in ('missing','changed','same-bundle','wrong-bundle-id','stale-source'):
+            with self.subTest(kind=kind):
+                kernel=self.installed/motion.IOS_KERNEL;kernel.write_bytes(b'host fixture')
+                (self.installed/'Info.plist').write_bytes(plistlib.dumps(dict(
+                    CFBundleIdentifier=motion.PACKAGE_ID if kind!='wrong-bundle-id' else 'foreign',CFBundleExecutable='Runner')))
+                if kind=='missing':
+                    kernel.unlink();fallback=self.installed/'Frameworks/App.framework/App';fallback.write_bytes(b'host fixture')
+                if kind=='changed':kernel.write_bytes(b'different installed kernel')
+                def native(*cmd,**kwargs):
+                    if cmd[2]=='get_app_container' and kind=='same-bundle':return str(self.bundle)
+                    return self.simctl(*cmd,**kwargs)
+                bundle=self.bundle
+                if kind=='stale-source':
+                    bundle=self.app/motion.IOS_BUNDLE;stale=bundle/motion.IOS_KERNEL
+                    stale.parent.mkdir(parents=True,exist_ok=True);stale.write_bytes(b'host fixture')
+                with patch.object(motion,'read',side_effect=native) as run, \
+                        patch.object(motion,'launch_status') as launch,self.assertRaises(ValueError):
+                    motion.startup(self.app,self.out,'ios',UDID,window.SIZE,self.receipts,
+                                   launch_bundle=bundle,launch_sha=self.launch_sha)
+                launch.assert_not_called()
+                if kind=='stale-source':run.assert_not_called()
+                else:self.assertEqual(run.call_args_list[0].args,('xcrun','simctl','install',UDID,str(self.bundle)))
+        self.assertFalse((self.out/'launch').exists())
 
     def test_termination_error_without_primary_is_still_terminal(self):
         failed=subprocess.CalledProcessError(3,['simctl','terminate'])
@@ -236,7 +270,7 @@ class IOSMotionRecovery(unittest.TestCase):
         with patch.dict(motion.os.environ,dict(GITHUB_ACTIONS='true',RUNNER_ENVIRONMENT='github-hosted',
                         SOURCE_SHA='test',RECIPE_SHA='test')), \
                 patch.object(motion,'read',side_effect=lambda *a,**k:'' if 'diff' in a else 'test'), \
-                patch.object(motion,'ios_launch_build'), \
+                patch.object(motion,'ios_launch_admission',return_value=(self.bundle,self.launch_sha,'a'*64)), \
                 patch.object(record,'create_device',return_value=(UDID,{})), \
                 patch.object(motion.ios_motion_host,'preflight'), \
                 patch.object(motion,'startup',side_effect=failed), \
