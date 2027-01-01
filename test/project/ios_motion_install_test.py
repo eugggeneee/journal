@@ -291,7 +291,8 @@ class IOSMotionInstall(unittest.TestCase):
                                  '' if 'diff' in a else '0:01' if a[0]=='ps' else 'test'), \
                     patch.object(motion,'ios_launch_admission',return_value=(self.app/'Runner.app','f'*64,'a'*64)),patch.object(record,'create_device',
                         return_value=(UDID,{})),patch.object(motion,'startup',return_value=({},None)), \
-                    patch.object(motion.ios_motion_host,'preflight'), \
+                    patch.object(motion.ios_motion_host,'confirm_listapps_support',return_value=Mock()), \
+                patch.object(motion.ios_motion_host,'preflight'), \
                     patch.object(motion.ios_motion_host,'capture_timeout') as diagnostic, \
                     patch.object(motion.ios_motion_host,'capture_install_observation') as timing, \
                     patch.object(motion,'AppleReview',return_value=Mock(failure=None)), \

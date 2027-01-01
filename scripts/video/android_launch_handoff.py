@@ -22,6 +22,9 @@ HEX=r'[0-9a-f]{64}'
 # Preinstalled on the actual H5 ubuntu24/20261129.29 image. Same verifier
 # on both hosts, not whichever build-tools version happens to be newest.
 BUILD_TOOLS='37.0.0'
+# Google's official Linux build-tools_r37_linux.zip (metadata SHA1 checked).
+APKSIG_SHA256='2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180'
+DEBUG_DN='CN=Android Debug,O=Android,C=US'
 
 
 def context(app):
@@ -102,6 +105,47 @@ def apk_abis(apk):
     return sorted(abis)
 
 
+def verified_debug_certificate(output):
+    # Build Tools 37 prints V3.0/V2/V1 Signer: (actual SDK output), whereas
+    # older tools print Signer #1. Do not conflate certs with public keys,
+    # SourceStamp signers, rotation signers, or unknown/duplicate records.
+    lines=output.splitlines()
+    prefixes=r'(V3\.0 Signer:|V2 Signer:|V1 Signer:|Signer #1)'
+    digest_rows=[line for line in lines if 'certificate SHA-256 digest:' in line]
+    dn_rows=[line for line in lines if 'certificate DN:' in line]
+    cert=re.fullmatch(prefixes+r' certificate SHA-256 digest: ([0-9A-Fa-f]{64})',digest_rows[0]) if len(digest_rows)==1 else None
+    dn=re.fullmatch(prefixes+r' certificate DN: (CN=Android Debug, ?O=Android, ?C=US)',dn_rows[0]) if len(dn_rows)==1 else None
+
+    def flag(label):
+        values=[line.removeprefix(label) for line in lines if line.startswith(label)]
+        return values[0] if len(values)==1 and values[0] in ('true','false') else None
+
+    v1=flag('Verified using v1 scheme (JAR signing): ')
+    v2=flag('Verified using v2 scheme (APK Signature Scheme v2): ')
+    v3=flag('Verified using v3 scheme (APK Signature Scheme v3): ')
+    v31=flag('Verified using v3.1 scheme (APK Signature Scheme v3.1): ')
+    v32=flag('Verified using v3.2 scheme (APK Signature Scheme v3.2): ')
+    stamp=flag('Verified for SourceStamp: ')
+    count=[line for line in lines if line.startswith('Number of signers:')]
+    scheme='V3.0' if v3=='true' else 'V2' if v2=='true' else 'V1' if v1=='true' else None
+
+    # Rejection diagnostics are only counts, proven booleans and safe public
+    # certificate fingerprints. Never dump arbitrary tool text, paths or keys.
+    fingerprints=[m.group(1).lower() for line in digest_rows
+                  if (m:=re.search(r'certificate SHA-256 digest: ([0-9A-Fa-f]{64})$',line))]
+    require(lines.count('Verifies')==1 and 'DOES NOT VERIFY' not in lines and
+            count==['Number of signers: 1'] and
+            all(v in ('true','false') for v in (v1,v2,v3)) and
+            v31==v32==stamp=='false' and scheme is not None and
+            cert is not None and dn is not None and cert.group(1)==dn.group(1) and
+            cert.group(1) in (scheme+' Signer:','Signer #1'),
+            'Expected one verified debug APK signer; '
+            f'certificateRows={len(digest_rows)}, subjectRows={len(dn_rows)}, '
+            f'oneSigner={count==["Number of signers: 1"]}, knownDebugSubject={dn is not None}, '
+            f'v3.1={v31}, v3.2={v32}, sourceStamp={stamp}, fingerprints={fingerprints[:8]}')
+    return cert.group(2).lower(),scheme
+
+
 def signing(apk):
     # Use only actual installed SDK executables. No extra SDK installation,
     # private signing key transfer, or acceptance of unsigned test binaries.
@@ -110,13 +154,28 @@ def signing(apk):
     tools=sdk/'build-tools'/BUILD_TOOLS
     require(all((tools/name).is_file() and os.access(tools/name,os.X_OK)
                 for name in ('apksigner','aapt')), 'Missing pinned installed Android verification tools')
-    output=read(str(tools/'apksigner'),'verify','--print-certs',str(apk),timeout=45)
-    certs=re.findall(r'(?m)^Signer #\d+ certificate SHA-256 digest: ([0-9A-Fa-f]{64})$',output)
-    require(len(certs)==1, 'Expected one verified debug APK signer')
+    revision=tools/'source.properties'
+    jar=tools/'lib/apksigner.jar'
+    require(revision.is_file() and
+            [line for line in revision.read_text().splitlines() if line.startswith('Pkg.Revision=')]==
+            ['Pkg.Revision='+BUILD_TOOLS] and jar.is_file() and digest(jar)==APKSIG_SHA256,
+            'Missing or changed pinned official SDK37 apksig verifier')
+    output=read(str(tools/'apksigner'),'verify','--verbose','--print-certs',str(apk),timeout=45)
+    certificate,scheme=verified_debug_certificate(output)
+    # V3.0 proof-of-rotation can expose only the newest cert in CLI text.
+    # The public SDK API disambiguates absent lineage from a valid history.
+    java=Path(os.environ['JAVA_HOME'])/'bin/java'
+    require(java.is_absolute() and java.is_file() and os.access(java,os.X_OK),
+            'Missing installed JDK for apksig verification')
+    api_certificate=read(str(java),'--class-path',str(jar),'--source','17',
+                         str(HERE/'AndroidLaunchSigner.java'),str(apk),timeout=60)
+    require(api_certificate==certificate, 'Independent apksig certificate/lineage proof mismatch')
     badging=read(str(tools/'aapt'),'dump','badging',str(apk),timeout=45)
     require(re.findall(r"(?m)^package: name='([^']+)'",badging)==[PACKAGE], 'Unexpected launch APK package')
-    return dict(certificateSHA256=certs[0].lower(),package=PACKAGE,
-                buildToolsVersion=tools.name,
+    require(badging.splitlines().count('application-debuggable')==1, 'Expected a debuggable launch APK')
+    return dict(certificateSHA256=certificate,certificateSubject=DEBUG_DN,signatureScheme=scheme,
+                debuggable=True,lineageAbsent=True,package=PACKAGE,buildToolsVersion=tools.name,
+                apksigSHA256=APKSIG_SHA256,
                 badgingSHA256=hashlib.sha256(badging.encode()).hexdigest())
 
 
@@ -253,7 +312,12 @@ def verify(out,r):
             value['command']==r['launch']['command']==ANDROID_BUILD and
             'x86_64' in value['abis'] and
             value['signing']['package']==PACKAGE and
+            value['signing']['certificateSubject']==DEBUG_DN and
+            value['signing']['signatureScheme'] in ('V3.0','V2','V1') and
+            value['signing']['debuggable'] is True and
+            value['signing']['lineageAbsent'] is True and
             value['signing']['buildToolsVersion']==BUILD_TOOLS and
+            value['signing']['apksigSHA256']==APKSIG_SHA256 and
             all(re.fullmatch(HEX,v) for v in (value['fvmSHA256'],value['sourceLockSHA256'],
                 value['signing']['certificateSHA256'],value['signing']['badgingSHA256'])) and
             type(artifact['id']) is int and artifact['id']>0 and

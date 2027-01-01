@@ -4,10 +4,13 @@ The public simctl app-list probe is not installation authority. Its output never
 supplies a bundle path, PID, kernel hash, or success receipt. The exact fresh
 get_app_container lookup in MotionInstallObserver remains mandatory and bounded.
 """
+from dataclasses import dataclass
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from tempfile import TemporaryFile
 import time
@@ -104,18 +107,115 @@ def write(path,data):
         stream.write('\n')
 
 
-def preflight(out,device,*,stage='launch'):
-    """One exact registry probe before each Journal installation/reinstall."""
+@dataclass(frozen=True)
+class ListAppsSupport:
+    """In-memory static CLI capability for this capture only, never app authority."""
+    developer: str
+    xcrun: str
+    simctl: str
+    xcrun_identity: tuple
+    simctl_identity: tuple
+    help: dict
+    charged_seconds: float
+    receipt_sha256: str
+
+
+def file_identity(path):
+    stat=Path(path).stat()
+    return (stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns)
+
+
+def selected_path(raw,*,directory):
+    value=raw.decode('utf-8').strip()
+    path=Path(value)
+    if not value or '\0' in value or '\n' in value or not path.is_absolute():
+        raise ValueError('Missing absolute selected native toolchain path')
+    path=path.resolve(strict=True)
+    if not (path.is_dir() if directory else path.is_file() and os.access(path,os.X_OK)):
+        raise ValueError('Missing selected native toolchain entry')
+    return str(path)
+
+
+def confirm_listapps_support(out):
+    """Before ANY Simulator boot, prove one public static command on pinned Xcode.
+
+    Same isolated worker and capture invocation. The existing workflow/consumer
+    already verify Xcode26.3 and SDK26.2; freeze that selected developer directory
+    for all ensuing xcrun calls. The app registry itself must still be observed
+    independently, on the exact booted device, before EACH installation.
+    """
+    path=out/'ios-listapps-support.json'
+    report={'diagnosticOnly':True,'stage':'before-simulator-boot','supported':False}
+    try:
+        selection,raw=probe(['xcode-select','-p'],5)
+        report['developerSelection']=selection
+        if selection.get('returncode')!=0:
+            raise RuntimeError('Native simctl listapps capability has no selected Xcode')
+        developer=selected_path(raw,directory=True)
+        # Ordinary Xcode developer-directory selection, not changed simulator
+        # permissions. Keep the previously verified exact Xcode; no fallback.
+        os.environ['DEVELOPER_DIR']=developer
+        report['developerDirectory']=developer
+        xcrun_path=shutil.which('xcrun')
+        if xcrun_path is None:raise RuntimeError('Native simctl listapps capability lacks xcrun')
+        xcrun=selected_path(os.fsencode(xcrun_path),directory=False)
+        lookup,raw=probe(['xcrun','--find','simctl'],5)
+        report['simctlLookup']=lookup
+        if lookup.get('returncode')!=0:
+            raise RuntimeError('Native simctl listapps capability lacks pinned simctl')
+        simctl=selected_path(raw,directory=False)
+        if not Path(simctl).is_relative_to(Path(developer)):
+            raise ValueError('Native simctl is outside the selected Xcode')
+        xcrun_identity=file_identity(xcrun);simctl_identity=file_identity(simctl)
+        report.update(xcrunPath=xcrun,simctlPath=simctl,xcrunIdentity=list(xcrun_identity),
+                      simctlIdentity=list(simctl_identity))
+        # Charge unrounded real wall time for the entire original 5s help
+        # probe AND support-token validation to both later 30s stage budgets.
+        started=time.monotonic()
+        help_info,raw=probe(['xcrun','simctl','help','listapps'],5,help_output=True)
+        supported=help_info.get('returncode')==0 and b'listapps' in raw.lower()
+        charged=time.monotonic()-started
+        report.update(help=help_info,chargedSupportSeconds=charged)
+        if not supported or not 0<=charged<30:
+            raise RuntimeError('Native simctl listapps capability not proven before Simulator boot')
+        report['supported']=True
+        write(path,report)
+    except Exception as error:
+        report.update(supported=False,error=repr(error))
+        try:write(path,report)
+        except Exception as diagnostic:error.add_note('Could not retain preboot capability failure: '+repr(diagnostic))
+        else:
+            try:write(out/'ios-listapps-support-host.json',dict(diagnosticOnly=True,host=host_resources()))
+            except Exception as diagnostic:error.add_note('Could not retain preboot host resources: '+repr(diagnostic))
+        raise
+    return ListAppsSupport(developer,xcrun,simctl,xcrun_identity,simctl_identity,help_info,
+                           charged,hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+def support_identity_matches(support):
+    # No static subprocess after boot and no capability loaded from disk.
+    xcrun_path=shutil.which('xcrun')
+    return (os.environ.get('DEVELOPER_DIR')==support.developer and xcrun_path is not None and
+            str(Path(xcrun_path).resolve(strict=True))==support.xcrun and
+            file_identity(support.xcrun)==support.xcrun_identity and
+            file_identity(support.simctl)==support.simctl_identity)
+
+
+def preflight(out,device,support,*,stage='launch'):
+    """Fresh exact-device registry before each install, original shared 30s."""
     _check_device(device)
     if stage not in ('launch','tour'):
         raise ValueError('Unknown iOS readiness stage')
-    deadline=time.monotonic()+30
-    # Apple's public CLI reference directs users to the installed SDK's
-    # command-specific help. Do not assume a hidden subcommand exists.
-    help_info,raw=probe(['xcrun','simctl','help','listapps'],5,help_output=True)
-    report={'diagnosticOnly':True,'device':device,'stage':stage,'help':help_info,'readiness':False}
+    if not isinstance(support,ListAppsSupport) or not 0<=support.charged_seconds<30:
+        raise ValueError('Missing current preboot listapps capability')
+    deadline=time.monotonic()+30-support.charged_seconds
+    report={'diagnosticOnly':True,'device':device,'stage':stage,'help':support.help,
+            'supportReceiptSHA256':support.receipt_sha256,'chargedSupportSeconds':support.charged_seconds,
+            'supportProbeStage':'before-simulator-boot','supportIdentityVerified':False,'readiness':False}
+    try:report['supportIdentityVerified']=support_identity_matches(support)
+    except (OSError,ValueError,RuntimeError) as error:report['supportIdentityError']=type(error).__name__
     remaining=deadline-time.monotonic()
-    if help_info.get('returncode')==0 and b'listapps' in raw.lower() and remaining>0:
+    if report['supportIdentityVerified'] and remaining>0:
         report['registry']=registry(device,remaining)
         query=report['registry']
         # A fresh disposable device must initially lack Journal. The tour

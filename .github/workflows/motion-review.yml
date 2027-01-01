@@ -18,6 +18,7 @@ on:
       - '.github/workflows/motion-review.yml'
       - '.github/workflows/android-motion-launch.yml'
       - 'scripts/video/android_launch_handoff.py'
+      - 'scripts/video/AndroidLaunchSigner.java'
       - 'scripts/video/motion_review*'
       - 'scripts/video/SimulatorWindow.swift'
       - 'scripts/video/ios_motion_host.py'

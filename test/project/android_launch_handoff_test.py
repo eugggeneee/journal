@@ -23,6 +23,7 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
         self.assertIn('needs.android_launch_baseline.outputs.artifact_id',flow)
         self.assertIn('needs.android_launch_candidate.outputs.artifact_id',flow)
         self.assertIn('actions: read',flow)
+        self.assertIn("'scripts/video/AndroidLaunchSigner.java'",flow)
         self.assertNotIn('actions: write',flow)
         self.assertNotIn('motion_review.py build-launch --app capture-app',flow)
         self.assertIn('motion_review.py build-launch --app capture-app',producer.read_text())
@@ -129,9 +130,69 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'stale'):
                 consume('stale-materialization',value)
 
+    @staticmethod
+    def signer_output(prefix='V3.0 Signer:',v2=True,v3=True):
+        # Real Build Tools37 shape, with only test fingerprints substituted.
+        lines=['Verifies',
+               'Verified using v1 scheme (JAR signing): true',
+               f'Verified using v2 scheme (APK Signature Scheme v2): {str(v2).lower()}',
+               f'Verified using v3 scheme (APK Signature Scheme v3): {str(v3).lower()}',
+               'Verified using v3.1 scheme (APK Signature Scheme v3.1): false',
+               'Verified using v3.2 scheme (APK Signature Scheme v3.2): false',
+               'Verified using v4 scheme (APK Signature Scheme v4): false',
+               'Verified for SourceStamp: false',
+               'Number of signers: 1',
+               prefix+' certificate DN: CN=Android Debug, O=Android, C=US',
+               prefix+' certificate SHA-256 digest: '+'a'*64,
+               prefix+' certificate SHA-1 digest: '+'b'*40,
+               prefix+' certificate MD5 digest: '+'c'*32,
+               prefix+' key algorithm: RSA',
+               prefix+' key size (bits): 2048',
+               prefix+' public key SHA-256 digest: '+'d'*64]
+        return '\n'.join(lines)
+
+    def test_pinned_apksigner37_real_prefixes_and_legacy(self):
+        import android_launch_handoff as h
+        for prefix,v2,v3,scheme in [('V3.0 Signer:',True,True,'V3.0'),
+                                   ('V2 Signer:',True,False,'V2'),
+                                   ('V1 Signer:',False,False,'V1'),
+                                   ('Signer #1',True,True,'V3.0')]:
+            with self.subTest(prefix=prefix):
+                self.assertEqual(h.verified_debug_certificate(
+                    self.signer_output(prefix,v2,v3)),('a'*64,scheme))
+
+    def test_reject_rotation_multiple_malformed_or_non_debug_certificate(self):
+        import android_launch_handoff as h
+        good=self.signer_output()
+        mutations=[
+            good.replace('Number of signers: 1','Number of signers: 2'),
+            good.replace('Number of signers: 1','Number of signers: 1\nNumber of signers: 1'),
+            good.replace('Number of signers: 1',''),
+            good.replace('Verifies','DOES NOT VERIFY'),
+            good.replace('V3.0 Signer:', 'V3.1 Signer:'),
+            good.replace('V3.0 Signer:', 'V3.2 Signer:'),
+            good.replace('V3.0 Signer:', 'Foreign Signer:'),
+            good.replace('V3.0 Signer:', 'Signer #2'),
+            good.replace('V3.0 Signer:', 'V2 Signer:'),
+            good.replace('scheme (APK Signature Scheme v3.1): false','scheme (APK Signature Scheme v3.1): true'),
+            good.replace('scheme (APK Signature Scheme v3.2): false','scheme (APK Signature Scheme v3.2): true'),
+            good.replace('Verified for SourceStamp: false','Verified for SourceStamp: true'),
+            good.replace('CN=Android Debug, O=Android, C=US','CN=Foreign, O=Android, C=US'),
+            good+'\nV3.0 Signer: certificate SHA-256 digest: '+'a'*64,
+            good+'\nSigner #2 certificate SHA-256 digest: '+'b'*64,
+            good+'\nSource Stamp Signer certificate SHA-256 digest: '+'b'*64,
+            good.replace('certificate SHA-256 digest: '+'a'*64,'certificate SHA-256 digest: malformed'),
+            good.replace('certificate SHA-256 digest: '+'a'*64,'public key SHA-256 digest: '+'a'*64),
+            good+'\nV3.0 Signer: certificate DN: CN=Foreign',
+            good.replace('scheme (APK Signature Scheme v3.2): false','scheme (APK Signature Scheme v3.2): unknown'),
+        ]
+        for i,output in enumerate(mutations):
+            with self.subTest(i=i),self.assertRaises(ValueError):
+                h.verified_debug_certificate(output)
+
     def test_signature_tools_exact_package_and_verified_single_certificate(self):
         import android_launch_handoff as h
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp,patch.object(h,'APKSIG_SHA256',hashlib.sha256(b'unit jar').hexdigest()):
             root=Path(tmp)
             for version in ('36.0.0','37.0.0','38.0.0'):
                 tools=root/'build-tools'/version;tools.mkdir(parents=True)
@@ -139,20 +200,70 @@ class AndroidLaunchHandoffTest(unittest.TestCase):
                     path=tools/name
                     path.write_text('#!/bin/bash\nexit 0\n')
                     path.chmod(0o700)
-            signer='Signer #1 certificate SHA-256 digest: '+'a'*64
-            badging="package: name='eugggeneee.journal' versionCode='1'"
-            with patch.dict(h.os.environ,{'ANDROID_HOME':str(root)}),patch.object(h,'read',side_effect=[signer,badging]) as read:
-                self.assertEqual(h.signing(root/'app.apk')['certificateSHA256'],'a'*64)
+                (tools/'lib').mkdir()
+                (tools/'lib/apksigner.jar').write_bytes(b'unit jar')
+                (tools/'source.properties').write_text('Pkg.Revision='+version+'\n')
+            java=root/'java/bin/java'
+            java.parent.mkdir(parents=True)
+            java.write_text('#!/bin/bash\nexit 0\n')
+            java.chmod(0o700)
+            env={'ANDROID_HOME':str(root),'JAVA_HOME':str(java.parent.parent)}
+            # Exact SDK 37.0.0 verbose shape, independently observed with
+            # a signed disposable APK. The public-key digest is not a cert.
+            signer=self.signer_output()
+            badging="package: name='eugggeneee.journal' versionCode='1'\napplication-debuggable"
+            with patch.dict(h.os.environ,env),patch.object(h,'read',side_effect=[signer,'a'*64,badging]) as read:
+                proof=h.signing(root/'app.apk')
+                self.assertEqual(proof['certificateSHA256'],'a'*64)
+                self.assertTrue(proof['lineageAbsent'])
+                self.assertEqual(proof['apksigSHA256'],h.APKSIG_SHA256)
                 self.assertTrue(read.call_args_list[0].args[0].endswith('/37.0.0/apksigner'))
+                self.assertEqual(read.call_args_list[0].args[1:4],('verify','--verbose','--print-certs'))
+                self.assertEqual(read.call_args_list[1].args,(
+                    str(java),'--class-path',str(root/'build-tools/37.0.0/lib/apksigner.jar'),
+                    '--source','17',str(ROOT/'scripts/video/AndroidLaunchSigner.java'),str(root/'app.apk')))
             for output,package in (('no verified signer',badging),(signer,"package: name='foreign'"),
-                                   (signer+'\nSigner #2 certificate SHA-256 digest: '+'b'*64,badging)):
-                with self.subTest(output=output,package=package),patch.dict(h.os.environ,{'ANDROID_HOME':str(root)}), \
-                     patch.object(h,'read',side_effect=[output,package]),self.assertRaises(ValueError):
+                                   (signer+'\nSigner #2 certificate SHA-256 digest: '+'b'*64,badging),
+                                   (signer,badging.replace('application-debuggable','')),
+                                   (signer,badging+'\napplication-debuggable')):
+                with self.subTest(output=output,package=package),patch.dict(h.os.environ,env), \
+                     patch.object(h,'read',side_effect=[output,'a'*64,package]),self.assertRaises(ValueError):
                     h.signing(root/'app.apk')
-            with patch.dict(h.os.environ,{'ANDROID_HOME':str(root)}), \
+            with patch.dict(h.os.environ,env), \
                  patch.object(h,'read',side_effect=subprocess.CalledProcessError(1,['apksigner'])), \
                  self.assertRaises(subprocess.CalledProcessError):
                 h.signing(root/'app.apk')
+            # A valid CLI result alone is insufficient: genuine V3.0 rotation
+            # returns one current cert. Java's structured lineage gate must
+            # succeed and match the exact DER fingerprint before badging.
+            for api in ('b'*64,'unknown',subprocess.CalledProcessError(1,['java'])):
+                with self.subTest(api=api),patch.dict(h.os.environ,env), \
+                     patch.object(h,'read',side_effect=[signer,api,badging]) as read, \
+                     self.assertRaises((ValueError,subprocess.CalledProcessError)):
+                    h.signing(root/'app.apk')
+                self.assertEqual(read.call_count,2)
+            pinned=root/'build-tools/37.0.0'
+            (pinned/'source.properties').write_text('Pkg.Revision=38.0.0\n')
+            with patch.dict(h.os.environ,env),patch.object(h,'read') as read, \
+                 self.assertRaisesRegex(ValueError,'Missing or changed pinned official SDK37'):
+                h.signing(root/'app.apk')
+            read.assert_not_called()
+            (pinned/'source.properties').write_text('Pkg.Revision=37.0.0\n')
+            for jar in (b'changed jar',None):
+                if jar is None:
+                    (pinned/'lib/apksigner.jar').unlink()
+                else:
+                    (pinned/'lib/apksigner.jar').write_bytes(jar)
+                with patch.dict(h.os.environ,env),patch.object(h,'read') as read, \
+                     self.assertRaisesRegex(ValueError,'Missing or changed pinned official SDK37'):
+                    h.signing(root/'app.apk')
+                read.assert_not_called()
+            (pinned/'lib/apksigner.jar').write_bytes(b'unit jar')
+            java.unlink()
+            with patch.dict(h.os.environ,env),patch.object(h,'read',return_value=signer) as read, \
+                 self.assertRaisesRegex(ValueError,'Missing installed JDK'):
+                h.signing(root/'app.apk')
+            self.assertEqual(read.call_count,1)
 
     def test_uninstall_only_exact_installed_launch_after_both_lifecycle_checks(self):
         import android_launch_handoff as h
