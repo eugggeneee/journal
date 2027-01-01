@@ -264,7 +264,20 @@ class Chapters:
         self.failure = None
         self.orientation = None
         self.rejection = None
+        self.dynamic_target_seconds = 90
+        self.dynamic_ceiling_seconds = None
         self.wall_zero = time.monotonic()
+
+    def shorten_ios_portrait_chapters(self):
+        # A long native portrait recording actually produced duplicate raw PTS
+        # around 57s. Rotate only at existing settled callbacks before that
+        # duration, rather than altering the native timestamps or frame data.
+        require(self.platform == 'ios' and self.size == (1206,2622)
+                and self.chapter_plan is None and not self.seen and not self.parts
+                and self.process is None and self.current is None,
+                'Short chapters require a fresh native iPhone portrait tour')
+        self.dynamic_target_seconds = 30
+        self.dynamic_ceiling_seconds = 45
 
     def start(self):
         name = f'chapter-{len(self.parts)+1:03d}.mp4'
@@ -359,8 +372,12 @@ class Chapters:
                 # final gesture. Fail if the host cannot finish the theme
                 # safely inside screenrecord's existing 180-second limit.
                 require(elapsed < 165, 'Native theme recording exceeded safe chapter duration')
-            elif elapsed >= 90:
-                self.stop()
+            else:
+                if self.dynamic_ceiling_seconds is not None:
+                    require(elapsed < self.dynamic_ceiling_seconds,
+                            'Native iPhone portrait chapter exceeded the bounded settled-callback duration')
+                if elapsed >= self.dynamic_target_seconds:
+                    self.stop()
         if self.process is None:
             self.start()
         self.mark(key)
@@ -475,6 +492,7 @@ def capture(app, out, identity):
     started_utc=datetime.now(timezone.utc).isoformat()
     writer=Chapters(expected,out,platform,device,size,wait_ios=platform=='ios')
     if platform == 'ios' and selected == 'phone-portrait':
+        writer.shorten_ios_portrait_chapters()
         # This separate directory is never a completed video artifact.
         writer.rejection = {'directory':out.parent/'video-rejected', 'identity':identity,
                             'run':os.environ['GITHUB_RUN_ID'], 'attempt':os.environ['GITHUB_RUN_ATTEMPT']}
