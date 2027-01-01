@@ -14,9 +14,10 @@ import subprocess
 import time
 
 if __package__:
-    from . import native_android
+    from . import native_android, native_ios
 else:
     import native_android
+    import native_ios
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = '6868ca43bcaceeb7ead88cedcacc6f906d4f836b'  # published beta.28
@@ -153,12 +154,15 @@ def execute(device):
     apple=PROFILES[device]=='ios'
     udid=None
     records=[]
+    apple_previous=None
     try:
         if apple:
             t, runtime=simulator_type(json.loads(run('xcrun','simctl','list','--json')),device)
-            udid=run('xcrun','simctl','create','Journal native '+device,t,runtime)
+            udid=native_ios.disposable_udid(run('xcrun','simctl','create','Journal native '+device,t,runtime))
+            print('Created disposable Apple Simulator '+udid+' for '+device,flush=True)
             run('xcrun','simctl','boot',udid)
             run('xcrun','simctl','bootstatus',udid,'-b',timeout=480)
+            print('Apple Simulator bootstatus completed: '+udid,flush=True)
         else:
             serial=single_emulator(run('adb','devices'))
             def adb(*args, **kwargs):
@@ -172,14 +176,8 @@ def execute(device):
             filename=f'journal-native-{nonce()}-{stage}.json'
             if apple:
                 app=root/'build/ios/iphonesimulator/Runner.app'
-                # Flutter 3.50.3 IOSSimulator.startApp installs a prebuilt .app
-                # exactly once, then launches it. The cold runner needs no DevFS
-                # or repeated install and --no-resident leaves the app running.
-                run('flutter','run','-d',udid,'--no-pub','--no-hot','--no-resident','--no-publish-port',
-                    '--use-application-binary='+str(app),'--target','lib/native_gate.dart',
-                    f'--dart-define=NATIVE_GATE_STAGE={stage}',f'--dart-define=NATIVE_GATE_NONCE={nonce()}',
-                    cwd=root,timeout=300)
-                container=Path(run('xcrun','simctl','get_app_container',udid,PKG,'data'))
+                apple_launch=native_ios.launch_prebuilt(run,udid,app,stage,nonce(),previous=apple_previous)
+                container=apple_launch.data_container
             else:
                 apk=root/'build/app/outputs/flutter-apk/app-debug.apk'
                 # Recheck the exact bytes/signing identity immediately before each install.
@@ -194,8 +192,8 @@ def execute(device):
             end=time.monotonic()+240
             while time.monotonic()<end:
                 if apple:
-                    path=container/'tmp'/filename
-                    if path.is_file(): data=path.read_text(); break
+                    data=native_ios.read_marker(container,filename)
+                    if data is not None: break
                 else:
                     found=adb('shell','run-as',PKG,'find','.', '-name',filename).splitlines()
                     if len(found)==1:
@@ -205,6 +203,9 @@ def execute(device):
             records.append(validate(json.loads(data),stage,device))
             if apple:
                 run('xcrun','simctl','terminate',udid,PKG)
+                records[-1]['appleInstall']=apple_launch.receipt()
+                apple_previous=apple_launch
+                print('Apple '+stage+': actual native lifecycle receipt validated and app terminated.',flush=True)
             else:
                 require_android_health(adb)
                 adb('shell','am','force-stop',PKG)

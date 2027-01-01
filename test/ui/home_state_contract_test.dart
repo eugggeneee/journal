@@ -159,6 +159,7 @@ Future<void> _mount(
   double topInset = 59,
   double bottomInset = 34,
 }) async {
+  final initialNow = minskInstant(_day, minute);
   t.view
     ..devicePixelRatio = 1
     ..physicalSize = size
@@ -194,7 +195,10 @@ Future<void> _mount(
                     child: HomePage(
                       onTab: onTab ?? (_) {},
                       onDay: (_) {},
-                      clockNow: clockNow,
+                      // The visible clock keeps polling even in reduced
+                      // motion. A one-shot onVisibleClock below cannot freeze
+                      // its time source across a fold or a wall-clock minute.
+                      clockNow: clockNow ?? () => initialNow,
                     ),
                   ),
                 ),
@@ -204,7 +208,7 @@ Future<void> _mount(
   );
   // Control the real HomePage clock, not a mock replacement of the hero.
   final home = t.state(find.byType(HomePage)) as VisibleClock<HomePage>;
-  home.onVisibleClock(minskInstant(_day, minute), resumed: true);
+  home.onVisibleClock(initialNow, resumed: true);
   await t.pumpAndSettle();
 }
 
@@ -542,6 +546,8 @@ void main() {
             onTab: tabs.add,
           );
           final surface = find.byType(HeroSurface);
+          final headerDate = find.byKey(const ValueKey('home-header-date'));
+          expect(t.widget<Text>(headerDate).data, longDate(_day));
           expect(surface, findsOneWidget);
           expect(t.getRect(surface).topLeft, Offset.zero);
           expect(t.getSize(surface).width, size.width);
@@ -667,10 +673,27 @@ void main() {
               await t.pumpAndSettle();
             }
           }
+          final pollWhileFolded =
+              name == 'wrong-date' || name == 'duplicate-slots';
+          final requestCount = repo.calls.length;
+          if (pollWhileFolded) {
+            final home =
+                t.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+            expect(home.visibleClockActive, isTrue);
+            // Cross the real poll's five-second ceiling. An invalid reply
+            // must not become a different day's hero during a fold cycle.
+            await t.pump(const Duration(seconds: 6));
+            await t.pumpAndSettle();
+          }
           await _tap(t, _fold(true));
           expect(store.settings.dayCardFolded, isFalse);
           _metrics(t, folded: false, dense: scale > 1);
           expect(t.getSize(surface).height, closeTo(originalHeight, .01));
+          expect(t.widget<Text>(headerDate).data, longDate(_day));
+          if (pollWhileFolded) {
+            expect(repo.calls, hasLength(requestCount));
+            expect(repo.calls.last, (_group, _day, false));
+          }
           if (!pending.isCompleted)
             pending.complete(const DayState(DayStatus.notPublished));
           await t.pumpAndSettle();
@@ -848,6 +871,48 @@ void main() {
       await _stop(t, store);
     });
   }
+
+  testWidgets(
+    'активные часы перечитывают расписание при наступлении полуночи Минска',
+    (t) async {
+      final store = await _fixture();
+      final nextDay = addDays(_day, 1);
+      var now = minskInstant(_day, 1439);
+      var samples = 0;
+      final repo = _Repo(
+        store,
+        (group, date, force) async => _published(group, date, _lessons),
+      );
+      await _mount(
+        t,
+        store,
+        repo,
+        minute: 1439,
+        clockNow: () {
+          samples++;
+          return now;
+        },
+      );
+      final home = t.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+      final date = find.byKey(const ValueKey('home-header-date'));
+      expect(home.visibleClockActive, isTrue);
+      expect(t.widget<Text>(date).data, longDate(_day));
+      expect(find.text('Пары закончились'), findsOneWidget);
+      final previousRequests = repo.calls.length;
+      final previousSamples = samples;
+      now = minskInstant(nextDay, 0);
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
+      expect(samples, greaterThan(previousSamples));
+      expect(t.widget<Text>(date).data, longDate(nextDay));
+      expect(repo.calls.skip(previousRequests), [(_group, nextDay, false)]);
+      expect(find.text('Пары закончились'), findsNothing);
+      final timer = find.byKey(const ValueKey('home-timer-clock'));
+      expect(t.widget<Text>(timer).data, '8:20');
+      expect(t.takeException(), isNull);
+      await _stop(t, store);
+    },
+  );
 
   testWidgets(
     'только достоверные звонки порождают ход дня и реальные действия',
