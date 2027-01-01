@@ -1,4 +1,5 @@
 """Check a freshly booted API 36 test AVD before starting an install."""
+import argparse
 import os
 import re
 import subprocess
@@ -49,12 +50,25 @@ def wait(read, now=time.monotonic, sleep=time.sleep):
     raise TimeoutError('No stable launcher before widget install')
 
 
-if __name__ == '__main__':
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--serial')
+    args = parser.parse_args(argv)
+    adb = ['adb']
+    if args.serial is not None:
+        if not re.fullmatch(r'emulator-\d+',args.serial):
+            parser.error('Expected a disposable emulator serial')
+        adb += ['-s',args.serial]
+
     def shell(*args):
-        return subprocess.check_output(['adb','shell',*args],text=True,timeout=8).strip()
+        return subprocess.check_output([*adb,'shell',*args],text=True,timeout=8).strip()
 
     if shell('getprop','ro.kernel.qemu') != '1' and shell('getprop','ro.boot.qemu') != '1':
         raise RuntimeError('Expected emulator')
     wait(shell)
     if 'JOURNAL_AVD_CORES' in os.environ:
         capacity(shell,int(os.environ['JOURNAL_AVD_CORES']))
+
+
+if __name__ == '__main__':
+    main()

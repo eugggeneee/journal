@@ -1,5 +1,6 @@
 """Host-only adversarial inputs. No sample here is a native capture."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -186,13 +187,40 @@ class WindowCaptureTest(unittest.TestCase):
             self.assertNotIn('cancel-in-progress: true',job)
             self.assertNotIn('-large',job)
             self.assertNotIn('-xlarge',job)
-        # Both sides use the same standard Apple Silicon experiment;
+        # Both sides use the same standard Sequoia Intel experiment;
         # don't mix Intel/ARM measurements or change the native SDK gate.
-        self.assertIn("matrix.platform == 'ios' && 'macos-26' || 'ubuntu-24.04'",motion)
+        self.assertIn("matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-24.04'",motion)
         self.assertIn('Build version 17C529',motion)
-        self.assertIn('-target arm64-apple-macosx15.0',motion)
-        self.assertEqual(motion.count('test "$(uname -m)" = arm64'),2)
-        self.assertEqual(motion.count('test "${RUNNER_ARCH:-}" = ARM64'),2)
+        self.assertIn('-target x86_64-apple-macosx15.0',motion)
+        self.assertEqual(motion.count('test "$(uname -m)" = x86_64'),2)
+        self.assertEqual(motion.count('test "${RUNNER_ARCH:-}" = X64'),2)
+        self.assertEqual(motion.count('[[ "$(sw_vers -productVersion)" == 15.* ]]'),2)
         self.assertNotIn('macos-26-intel',motion)
         self.assertNotIn('--no-dds', motion)
         self.assertIn('iphonesimulator --show-sdk-version',motion)
+
+    def test_sequoia_guard_rejects_other_actual_host_arch_sdk_or_xcode(self):
+        # Execute the actual workflow validation shell on controlled CLI
+        # fixtures; this proves guard behavior, not a native hosted run.
+        motion=(ROOT/'.github/workflows/motion-review.yml').read_text()
+        block=motion.split('bash scripts/icons/select_xcode.sh\n',1)[1].split('test -d "$(xcode-select -p)/Applications/Simulator.app"',1)[0]
+        guard='set -euo pipefail\n'+block
+        with TemporaryDirectory() as temp:
+            tools=Path(temp)
+            for name,body in {
+                    'uname':'printf "%s\\n" "$FIXTURE_UNAME"',
+                    'sw_vers':'printf "%s\\n" "$FIXTURE_OS"',
+                    'xcodebuild':'printf "%s\\n%s\\n" "$FIXTURE_XCODE" "$FIXTURE_BUILD"',
+                    'xcrun':'printf "%s\\n" "$FIXTURE_SDK"'}.items():
+                file=tools/name
+                file.write_text('#!/bin/sh\n'+body+'\n')
+                file.chmod(0o700)
+            valid=dict(os.environ,PATH=str(tools)+os.pathsep+os.environ['PATH'],
+                       RUNNER_ARCH='X64',FIXTURE_UNAME='x86_64',FIXTURE_OS='15.8.3',
+                       FIXTURE_XCODE='Xcode 26.3',FIXTURE_BUILD='Build version 17C529',FIXTURE_SDK='26.2')
+            for overrides in ({},{'RUNNER_ARCH':'ARM64'},{'FIXTURE_UNAME':'arm64'},
+                              {'FIXTURE_OS':'26.7.3'},{'FIXTURE_XCODE':'Xcode 26.2'},
+                              {'FIXTURE_BUILD':'Build version 17C52'},{'FIXTURE_SDK':'26.4'}):
+                with self.subTest(overrides=overrides):
+                    result=subprocess.run(['bash','-c',guard],env=valid|overrides,timeout=5)
+                    self.assertEqual(result.returncode==0,not overrides)

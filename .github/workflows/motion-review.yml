@@ -69,9 +69,9 @@ jobs:
       matrix:
         platform: [ios, android]
         side: [baseline, candidate]
-    # Controlled standard Apple Silicon pool for both iOS sides. Keep default Flutter DDS.
+    # Controlled standard Sequoia Intel pool (14GB) for both iOS sides. Keep default Flutter DDS.
     # Controlled Android host experiment: identical stock AVD, pinned standard LTS runner.
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-26' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-15-intel' || 'ubuntu-24.04' }}
     # Share the Apple admission queue with widget-probes for the same PR SHA.
     # Multiple pending jobs must not replace one another. Android stays parallel.
     concurrency:
@@ -123,10 +123,11 @@ jobs:
           bash scripts/video/ensure_tools.sh
           [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
           if [[ "$PLATFORM" == ios ]]; then
-            echo "Runner ${ImageOS:-unknown} ${ImageVersion:-unknown} $(uname -m) ${RUNNER_ARCH:-unknown}"
+            echo "Runner ${ImageOS:-unknown} ${ImageVersion:-unknown} $(uname -m) ${RUNNER_ARCH:-unknown} macOS $(sw_vers -productVersion)"
             bash scripts/icons/select_xcode.sh
-            test "$(uname -m)" = arm64
-            test "${RUNNER_ARCH:-}" = ARM64
+            test "$(uname -m)" = x86_64
+            test "${RUNNER_ARCH:-}" = X64
+            [[ "$(sw_vers -productVersion)" == 15.* ]]
             test "$(xcodebuild -version)" = $'Xcode 26.3\nBuild version 17C529'
             test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 26.2
             test -d "$(xcode-select -p)/Applications/Simulator.app"
@@ -159,9 +160,10 @@ jobs:
         if: matrix.platform == 'ios'
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
-          test "${RUNNER_ARCH:-}" = ARM64
-          xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -target arm64-apple-macosx15.0 \
+          test "$(uname -m)" = x86_64
+          test "${RUNNER_ARCH:-}" = X64
+          [[ "$(sw_vers -productVersion)" == 15.* ]]
+          xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -target x86_64-apple-macosx15.0 \
             scripts/video/SimulatorWindow.swift -o "$RUNNER_TEMP/journal-window-capture"
       - name: Записать iPhone 17
         if: matrix.platform == 'ios'

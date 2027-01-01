@@ -175,6 +175,14 @@ def diagnostics(adb, out):
             (out/(name+'.log')).write_text('\n'.join(s[:500] for s in lines if re.search(match, s))+'\n')
         except (OSError, subprocess.SubprocessError) as exc:
             print('Diagnostic unavailable:', name, exc, flush=True)
+    try:
+        # Preserve the untruncated retained ANR event buffer even if the
+        # framework is unavailable for dumpsys. This is diagnostic only.
+        raw = subprocess.check_output([*adb, 'shell', 'logcat', '-b', 'events',
+                                       '-d', '-s', 'am_anr'], timeout=8)
+        (out/'anr-retained.log').write_bytes(raw)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print('Retained ANR diagnostic unavailable:', exc, flush=True)
 
 
 def lifecycle(steps, ios):
@@ -421,34 +429,72 @@ def startup(app, out, platform, device, size, launch_events):
     return result, video
 
 
-def emulator():
-    from android_app import parse_device, display_settings
-    devices = [line.split()[0] for line in read('adb', 'devices').splitlines() if line.strip().endswith('device')]
-    require(len(devices) == 1 and re.fullmatch(r'emulator-\d+', devices[0]), 'Expected a single disposable emulator')
-    adb = ['adb', '-s', devices[0]]
+def android_ready(device):
+    require(re.fullmatch(r'emulator-\d+',device), 'Expected disposable Android emulator')
+    subprocess.run([sys.executable, HERE.parent/'acceptance/android_ready.py',
+                    '--serial', device], check=True, timeout=120)
 
-    def shell(*args):
-        return read(*adb, 'shell', *args)
-    avd = 'Journal_Pixel10_AppScreens'
-    require(shell('getprop', 'ro.boot.qemu.avd_name') == avd, 'Unexpected AVD')
-    roots = [Path(os.environ['ANDROID_USER_HOME']), Path.home()/'.android']
-    if os.environ.get('ANDROID_AVD_HOME'):
-        roots.append(Path(os.environ['ANDROID_AVD_HOME']))
-    configs = {f.resolve() for root in roots for f in root.rglob(f'{avd}.avd/config.ini')}
-    require(len(configs) == 1, 'Missing or ambiguous AVD config')
-    config = configs.pop()
-    fingerprint = shell('getprop', 'ro.build.fingerprint')
-    parse_device(config.read_text(), avd, read(*adb, 'emu', 'avd', 'name'), shell('wm', 'size'),
-                 shell('getprop', 'ro.build.version.sdk'), fingerprint, tablet=False)
-    shell('settings', 'put', 'system', 'system_locales', 'ru-BY')
-    for key in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'):
-        shell('settings', 'put', 'global', key, '1.0')
-        require(float(shell('settings', 'get', 'global', key)) == 1, 'Animations disabled')
-    shell('wm', 'user-rotation', 'lock', '0')
-    shell('wm', 'density', '400')
-    return devices[0], dict(environment='Android Emulator', model='Pixel 10', api='36',
+
+def emulator(out):
+    from android_app import parse_device, display_settings
+    # The H4 repeat saw sys.boot_completed=1, then activity Binder broken
+    # pipe and wm density exit 224 before the old startup gate. Identify only
+    # the disposable device before observing its actual stable OS state.
+    adb = None
+    stage = 'device-identity'
+    try:
+        listing = read('adb', 'devices', timeout=8).splitlines()
+        rows = [line.split() for line in listing[1:] if line.strip()]
+        require(listing[:1] == ['List of devices attached'] and len(rows) == 1 and
+                len(rows[0]) == 2 and rows[0][1] == 'device' and
+                re.fullmatch(r'emulator-\d+', rows[0][0]), 'Expected a single disposable emulator')
+        device = rows[0][0]
+        target = ['adb', '-s', device]
+        avd = 'Journal_Pixel10_AppScreens'
+        require(read(*target, 'shell', 'getprop', 'ro.boot.qemu.avd_name', timeout=8) == avd,
+                'Unexpected AVD')
+        console = read(*target, 'emu', 'avd', 'name', timeout=8)
+        require(console.splitlines()[:1] == [avd], 'Unexpected AVD console name')
+        adb = target
+
+        stage = 'preconfiguration-readiness'
+        # Same fail-closed launcher/ANR/capacity proof, before *any* WindowManager
+        # or settings configuration. No service error is retried or swallowed.
+        android_ready(device)
+
+        stage = 'display-configuration'
+        def shell(*args):
+            return read(*adb, 'shell', *args)
+        roots = [Path(os.environ['ANDROID_USER_HOME']), Path.home()/'.android']
+        if os.environ.get('ANDROID_AVD_HOME'):
+            roots.append(Path(os.environ['ANDROID_AVD_HOME']))
+        configs = {f.resolve() for root in roots for f in root.rglob(f'{avd}.avd/config.ini')}
+        require(len(configs) == 1, 'Missing or ambiguous AVD config')
+        config = configs.pop()
+        fingerprint = shell('getprop', 'ro.build.fingerprint')
+        parse_device(config.read_text(), avd, console, shell('wm', 'size'),
+                     shell('getprop', 'ro.build.version.sdk'), fingerprint, tablet=False)
+        shell('settings', 'put', 'system', 'system_locales', 'ru-BY')
+        for key in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'):
+            shell('settings', 'put', 'global', key, '1.0')
+            require(float(shell('settings', 'get', 'global', key)) == 1, 'Animations disabled')
+        shell('wm', 'user-rotation', 'lock', '0')
+        shell('wm', 'density', '400')
+        return device, dict(environment='Android Emulator', model='Pixel 10', api='36',
                             fingerprint=fingerprint, configSHA256=digest(config),
                             displaySize=display_settings(shell('wm', 'density')))
+    except Exception as exc:
+        # capture() has not started its server/writer yet. Preserve the real
+        # failure and diagnostics here, without inspecting an unverified device.
+        (out/'failure.txt').write_text(stage + ': ' + repr(exc) + '\n')
+        if adb is not None:
+            try:
+                diagnostics(adb, out)
+            except Exception as diagnostic:
+                # Diagnostic errors must never replace the original service
+                # error that rejected this native run.
+                print('Early Android diagnostics unavailable:', diagnostic, flush=True)
+        raise
 
 
 def tour_codec(platform):
@@ -575,7 +621,7 @@ def capture(app, out, platform, changed):
         device, metadata = create_device(spec['model'])
     else:
         from android_app import ensure_focus, view_metrics, PACKAGE
-        device, metadata = emulator()
+        device, metadata = emulator(out)
         adb = ['adb', '-s', device]
 
         def shell(*args):
@@ -675,8 +721,9 @@ def capture(app, out, platform, changed):
             ios_motion_host.preflight(out,device)
         if not ios:
             from android_anr import AnrWindow
-            subprocess.run([sys.executable, HERE.parent/'acceptance/android_ready.py'],
-                           check=True, timeout=120)
+            # Keep the original postconfiguration readiness gate: locale,
+            # rotation and density changes must not hide startup corruption.
+            android_ready(device)
             anrs = AnrWindow(out, device)
             anrs.start()
             read(*adb, 'reverse', 'tcp:8765', 'tcp:8765')
