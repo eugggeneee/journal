@@ -8,7 +8,15 @@ struct LessonWindow: Equatable {
     let startMs, endMs, segmentStartMs, segmentEndMs, verifiedAtMs: Int64
 
     static func integer(_ value: Any?) -> Int64? {
-        guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+        // Do not use `is Bool` or `as? Bool`: on Darwin Foundation an
+        // NSNumber containing the legitimate integers 0/1 can bridge to Bool.
+        // Check the original Swift type before boxing and the original
+        // Objective-C object's CF type before accepting a numeric bridge.
+        guard let value, type(of:value) != Bool.self, type(of:value) != Float.self,
+              type(of:value) != Double.self, type(of:value) != CGFloat.self else { return nil }
+        let original = value as AnyObject
+        guard let n = original as? NSNumber,
+              CFGetTypeID(original) == CFNumberGetTypeID(), CFGetTypeID(n) == CFNumberGetTypeID(),
               ["c","C","s","S","i","I","l","L","q","Q"].contains(String(cString: n.objCType)),
               n.compare(NSNumber(value: n.int64Value)) == .orderedSame else { return nil }
         return n.int64Value

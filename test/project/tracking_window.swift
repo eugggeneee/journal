@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Run with: swiftc LessonClock.swift LessonWindow.swift JournalActivityModel.swift tracking_window.swift -o <temporary binary>.
 @main
@@ -53,12 +54,31 @@ enum TrackingWindowTests {
               "Legacy ActivityKit content remains readable but never resumes tracking")
         check(LessonClock.route?.absoluteString == "journal-study://open/now", "Only the lesson-details route")
         check(LessonWindow.integer(true) == nil, "No Bool as integer")
+        check(LessonWindow.integer(false) == nil, "No false as integer")
+        check(LessonWindow.integer(NSNumber(value:true)) == nil, "No CFBoolean NSNumber as integer")
+        check(LessonWindow.integer(NSNumber(value:false)) == nil, "No false CFBoolean NSNumber as integer")
+        let integers: [(Any,Int64)] = [(0,0),(1,1),(Int8(1),1),(UInt8(0),0),
+              (NSNumber(value:0),0),(NSNumber(value:1),1),(NSNumber(value:Int64.max),Int64.max),
+              (NSNumber(value:UInt64(Int64.max)),Int64.max),(Int64.min,Int64.min)]
+        for (numeric, exact) in integers {
+            check(LessonWindow.integer(numeric) == exact, "Exact integer including legitimate 0/1")
+        }
         check(LessonWindow.integer("12") == nil, "No string coercion")
         check(LessonWindow.integer(3.0) == nil, "No float coercion")
+        check(LessonWindow.integer(Float(1)) == nil && LessonWindow.integer(CGFloat(1)) == nil,
+              "No integral floating point coercion")
+        check(LessonWindow.integer(NSNumber(value:1.25)) == nil, "No fractional NSNumber coercion")
         check(LessonWindow.integer(NSNumber(value:UInt64.max)) == nil, "Overflow")
+        check(LessonWindow.integer(NSNumber(value:UInt64(Int64.max) + 1)) == nil, "First unsigned overflow")
+        let jsonTypes = try JSONSerialization.jsonObject(with:Data("{\"f\":false,\"t\":true,\"zero\":0,\"one\":1}".utf8)) as! [String:Any]
+        check(LessonWindow.integer(jsonTypes["f"]) == nil && LessonWindow.integer(jsonTypes["t"]) == nil &&
+              LessonWindow.integer(jsonTypes["zero"]) == 0 && LessonWindow.integer(jsonTypes["one"]) == 1,
+              "Actual JSON Foundation Boolean and integer bridges stay distinct")
         for key in publicKeys {
             var fewer = args; fewer.removeValue(forKey:key)
             check(LessonWindow(fewer) == nil, "Missing " + key)
+            check(LessonWindow(with(key,NSNumber(value:true))) == nil, "CFBoolean cannot replace " + key)
+            check(LessonWindow(with(key,false)) == nil, "Bool cannot replace " + key)
         }
         check(LessonWindow(with("room","101")) == nil, "No personal or surplus fields")
         for bad in [0,8,-1] { check(LessonWindow(with("number",bad)) == nil, "Lesson out of range") }
@@ -130,8 +150,80 @@ enum TrackingWindowTests {
         check(LessonTrackingStore.current(at:t,defaults:defaults)?.epoch == 1, "New session still present")
         check(!LessonTrackingStore.sync(with("epoch",1),at:end,defaults:defaults), "Stale sync cannot extend")
         check(defaults.object(forKey:"journal.lessonTracking.window") == nil, "Stale data removed")
-        defaults.set(true,forKey:"flutter.watchGeneration")
-        check(LessonTrackingStore.deviceEpoch(defaults) == nil, "Malformed epoch fails closed")
+        let epochKey = "flutter.watchGeneration"
+        // Inspect the persisted property-list representation independently of
+        // the production decoder. NSNumber true and integer 1 compare equal
+        // by numeric value; the defaults implementation may retain the prior
+        // representation on an equal-value write. Record exactly what the
+        // native host reads instead of pretending the write changed its type.
+        func epochXML(_ store: UserDefaults, _ name: String) throws -> String {
+            guard let raw = store.persistentDomain(forName:name)?[epochKey] else { return "missing" }
+            let data = try PropertyListSerialization.data(fromPropertyList:[epochKey:raw],format:.xml,options:0)
+            return String(decoding:data,as:UTF8.self)
+        }
+        func observed(_ store: UserDefaults) -> String {
+            guard let raw = store.object(forKey:epochKey) else { return "missing" }
+            let object = raw as AnyObject
+            guard let number = object as? NSNumber else { return String(reflecting:type(of:raw)) }
+            return "swift=\(String(reflecting:type(of:raw))) objc=\(String(cString:number.objCType)) CFBoolean=\(CFGetTypeID(object) == CFBooleanGetTypeID())"
+        }
+        let oldEpochXML = try epochXML(defaults,suite)
+        check(oldEpochXML.contains("<integer>1</integer>"), "Known numeric epoch before equal-value overwrite")
+        defaults.set(true,forKey:epochKey)
+        let overwrittenXML = try epochXML(defaults,suite)
+        let booleanOverwrite = overwrittenXML.contains("<true/>")
+        let retainedInteger = overwrittenXML.contains("<integer>1</integer>")
+        print("Epoch equal-value overwrite: plist=\(booleanOverwrite ? "boolean" : retainedInteger ? "integer" : "unexpected") \(observed(defaults))")
+        check(booleanOverwrite != retainedInteger, "Overwrite persistence must be exactly Boolean true or retained integer 1")
+        if booleanOverwrite {
+            check(LessonTrackingStore.deviceEpoch(defaults) == nil, "Actual Boolean overwrite fails closed")
+        } else {
+            check(LessonTrackingStore.deviceEpoch(defaults) == 1, "Retained actual integer epoch stays valid")
+        }
+        // Always exercise an actual malformed stored Boolean independently of
+        // equal-value overwrite behavior; no skip or conditional rejection.
+        let malformedSuite = "journal.tracking.malformed." + UUID().uuidString
+        let malformed = UserDefaults(suiteName:malformedSuite)!
+        defer { malformed.removePersistentDomain(forName:malformedSuite) }
+        check(LessonTrackingStore.deviceEpoch(malformed) == 0, "Absent epoch remains initial zero")
+        malformed.set(1,forKey:epochKey)
+        check(LessonTrackingStore.deviceEpoch(malformed) == 1, "Stored integer 1 remains legitimate")
+        let epochOne = with("epoch",1)
+        check(LessonTrackingStore.sync(epochOne,at:t,defaults:malformed), "Seed valid epoch-one segment")
+        let priorWindow = LessonWindow(malformed.dictionary(forKey:"journal.lessonTracking.window")!)!
+        let malformedCases: [(String,(UserDefaults) -> Void)] = [
+            ("<true/>",{ $0.set(true,forKey:epochKey) }),
+            ("<false/>",{ $0.set(false,forKey:epochKey) }),
+            ("<true/>",{ $0.set(NSNumber(value:true),forKey:epochKey) }),
+            ("<false/>",{ $0.set(NSNumber(value:false),forKey:epochKey) }),
+            ("<string>1</string>",{ $0.set("1",forKey:epochKey) }),
+            ("<real>1.25</real>",{ $0.set(1.25,forKey:epochKey) }),
+            ("<integer>-1</integer>",{ $0.set(-1,forKey:epochKey) })]
+        for (expectedXML, seed) in malformedCases {
+            malformed.removeObject(forKey:epochKey)
+            let missingXML = try epochXML(malformed,malformedSuite)
+            check(missingXML == "missing", "Malformed fixture does not retain previous equal value")
+            seed(malformed)
+            let storedXML = try epochXML(malformed,malformedSuite)
+            print("Epoch malformed fixture: expected=\(expectedXML) \(observed(malformed))")
+            check(storedXML.contains(expectedXML), "Malformed fixture stored exact typed property list")
+            check(LessonTrackingStore.deviceEpoch(malformed) == nil, "Malformed epoch fails closed")
+            let freshReader = UserDefaults(suiteName:malformedSuite)!
+            check(LessonTrackingStore.deviceEpoch(freshReader) == nil, "Malformed epoch fails closed after reopen")
+            check(LessonTrackingStore.current(at:t,defaults:freshReader) == nil, "Malformed generation cannot retain active window")
+            check(!LessonTrackingStore.sync(epochOne,at:t,defaults:freshReader), "Malformed generation cannot authorize sync")
+            var renewed = epochOne; renewed["verifiedAtMs"] = t
+            check(!LessonTrackingStore.refreshActive(renewed,active:true,at:t,defaults:freshReader),
+                  "Malformed generation cannot authorize worker extension")
+            check(!LessonTrackingStore.sync(["epoch":1],at:t,defaults:freshReader), "Malformed generation cannot authorize arbitrary clear")
+            check(LessonWindow(freshReader.dictionary(forKey:"journal.lessonTracking.window") ?? [:]) == priorWindow,
+                  "Rejected malformed generation has no store side effects")
+        }
+        malformed.removeObject(forKey:epochKey)
+        malformed.set(0,forKey:epochKey)
+        check(LessonTrackingStore.deviceEpoch(malformed) == 0, "Actual stored integer zero is not false")
+        malformed.set(1,forKey:epochKey)
+        check(LessonTrackingStore.deviceEpoch(malformed) == 1, "Actual stored integer one is not true")
         print("PASS: \(checks) tracking-window checks")
     }
 }
