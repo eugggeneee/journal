@@ -215,6 +215,15 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
+      - name: Сохранить только отклонённую нативную главу для диагностики (не видео выпуска)
+        if: failure() && !cancelled() && inputs.platform == 'ios' && inputs.profile == 'phone-portrait'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: journal-video-rejected-diagnostic-${{ needs.plan.outputs.key }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/video-rejected/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: ignore
   readback:
     needs: [plan, record]
     if: >-
