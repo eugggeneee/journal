@@ -30,7 +30,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  sqflite_common_ffi: 2.3.6
+  sqflite_common_ffi: 2.3.7+1
   sqlite3: ^2.9.4
 
 flutter:
