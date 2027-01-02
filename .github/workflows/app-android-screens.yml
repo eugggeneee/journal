@@ -86,7 +86,7 @@ jobs:
           [[ "$PROFILE" != smoke ]] || set -- "$@" --smoke
           python3 scripts/screenshots/app_restore.py --run "$RESUME_RUN" --profile "$ANDROID_PROFILE" \
             --app capture-app --out "$RUNNER_TEMP/app-android" "$@"
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: steps.restore.outputs.ready != 'true'
         with:
           distribution: temurin
