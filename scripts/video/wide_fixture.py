@@ -18,7 +18,6 @@ PAGES=(('tasks','TasksPage()','ui/tasks/tasks_page.dart'),
        ('subject',"SubjectPage(subject: 'Математика')",'ui/grades/subject_page.dart'),
        ('bells-week','BellsPage(initialKey: kBellWeek)','ui/settings/bells_page.dart'))
 OPTIONAL_PAGES=(('notifications','AlertSettingsPage()','ui/settings/settings_pages.dart','ui/settings/alert_settings.dart'),
-                ('widget-catalog','WidgetSettingsPage()','ui/settings/widget_settings.dart','ui/settings/widget_settings.dart'),
                 ('transparency','TransparencyPage()','ui/settings/transparency_page.dart','ui/settings/transparency_page.dart'))
 FORMS=(('grade-form',"showGradeSheet(context(), edit: store.grades.firstWhere((row) => row.id == 'grade-0'))"),
        ('absence-form',"showAbsenceForm(context(), edit: store.absences.firstWhere((row) => row.id == 'absence-0'))"),

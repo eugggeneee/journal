@@ -43,23 +43,13 @@ class CurrentPenpotIndexTest(unittest.TestCase):
             'storage': {'kind': 'release-asset', 'releaseId': 7, 'assetId': asset,
                         'tag': 'media/penpot/' + h, 'name': h + '.penpot'}}}
 
-    def test_exact_grandfathered_consolidation_transition_only_once(self):
-        old=self.old['channels']['beta']
-        candidate=self.make_candidate(index.LEGACY_TAG,'beta')
-        candidate['atlas']['publication'].update(releaseId=old['publication']['releaseId'],
-            sourceSha=old['publication']['sourceSha'])
-        candidate['atlas']['notes']=old['notes']
-        with self.assertRaisesRegex(ValueError,'Same-version'):index.extend(self.old,candidate)
-        updated=index.extend_consolidated(self.old,candidate)
-        self.assertEqual(updated['archive'],self.old['archive'])
-        index.verify_history(self.old,updated)
-        self.assertEqual(index.retirement_plan(self.old,updated)[0]['storage'],index.LEGACY_LOCATOR)
-        with self.assertRaisesRegex(ValueError,'once'):index.extend_consolidated(updated,candidate)
-        for key,value in [('notes','different'),('tag','v1.1.1-beta.28')]:
-            changed=copy.deepcopy(candidate);changed['atlas'][key]=value
-            with self.assertRaises(ValueError):index.extend_consolidated(self.old,changed)
-        changed=copy.deepcopy(candidate);changed['atlas']['publication']['sourceSha']='f'*40
-        with self.assertRaises(ValueError):index.extend_consolidated(self.old,changed)
+    def test_historical_channel_cannot_republish_or_replace_same_version(self):
+        replaced = self.make_candidate(index.LEGACY_TAG, "beta")
+        with self.assertRaisesRegex(ValueError, "Grandfathered"):
+            index.extend(self.old, replaced)
+        stable = index.extend(self.old, self.candidate)
+        with self.assertRaisesRegex(ValueError, "Same-version"):
+            index.extend(stable, self.make_candidate(self.candidate["atlas"]["tag"], "stable", b"new"))
 
     def test_seed_and_actual_current_paths(self):
         index.validate(self.live)
@@ -233,10 +223,10 @@ class CurrentPenpotIndexTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'captures.json'
             entry = self.candidate['atlas']
-            cap = {'schema': 'journal-penpot-app-widget-current-v1', 'basePages': 0,
+            cap = {'schema': 'journal-penpot-app-current-v2', 'basePages': 0,
                    'identity': {'source': 'a' * 40, 'tag': entry['tag']}, 'nativeImageCount': 1,
-                   'widgetImageCount': 1, 'newPages': 1, 'outputSHA256': self.h, 'outputBytes': entry['bytes'],
-                   'widgetStatus': 'verified', 'profileCoverage':['portrait','android','iphone','ipad','pixel','tablet']}
+                   'newPages': 17, 'outputSHA256': self.h, 'outputBytes': entry['bytes'],
+                   'profileCoverage':['portrait','android','iphone','ipad','pixel','tablet']}
             path.write_text(json.dumps(cap))
             entry['publication']['capturesSha256'] = index.digest(path.read_bytes())
             index.verify_capture_manifest(entry, path)
@@ -347,17 +337,17 @@ class CurrentPenpotIndexTest(unittest.TestCase):
     def test_exact_handoff_source_and_resealed_payload(self):
         import owner_artifact
         entry = self.candidate['atlas']
-        cap = {'schema':'journal-penpot-app-widget-current-v1','basePages':0,
+        cap = {'schema':'journal-penpot-app-current-v2','basePages':0,
                'identity':{'tag':entry['tag'],'source':'a'*40},
-               'nativeImageCount':1,'widgetImageCount':1,'newPages':1,
-               'widgetStatus':'verified','profileCoverage':['portrait','android','iphone','ipad','pixel','tablet'],
+               'nativeImageCount':1,'newPages':17,
+               'profileCoverage':['portrait','android','iphone','ipad','pixel','tablet'],
                'outputSHA256':self.h,'outputBytes':len(self.data)}
         payload = json.dumps(cap).encode()
         entry['publication']['capturesSha256'] = index.digest(payload)
-        proof = dict(schema='journal-current-penpot-proof-v1',channel='stable',tag=entry['tag'],
+        proof = dict(schema='journal-current-penpot-proof-v2',channel='stable',tag=entry['tag'],
                      source='a'*40,recipe='d'*40,run=123,releaseId=5,notes=entry['notes'],
                      atlasSHA256=self.h,atlasBytes=len(self.data),capturesSHA256=index.digest(payload),
-                     profiles=cap['profileCoverage'],widgetStatus='verified')
+                     profiles=cap['profileCoverage'])
         event = dict(event='workflow_dispatch',head_branch='main',head_sha='d'*40)
         def extract(path, artifact, out, roots, root_files):
             out.mkdir()

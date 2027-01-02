@@ -1,11 +1,11 @@
 ---
 name: journal-native-android
-description: RemoteViews, AppWidget, Configuration Activity, уведомления, нативный Android тест и безопасность.
+description: Нативное отслеживание пары, уведомления, сборка Android и безопасность.
 ---
 
-# RemoteViews, AppWidget, Configuration Activity, уведомления, нативный Android тест и безопасность
+# Нативное отслеживание пары, уведомления, сборка Android и безопасность.
 
-1. Используйте фактический RemoteViews стек Journal, не заменяйте его Glance/Compose по общему шаблону. Следуйте генерации `scripts/icons` и нативным `scripts/acceptance/android.sh`, не коммитьте generated `android/`.
-2. Проверяйте семь видов и поддерживаемые размеры, приватность, настройки экземпляра, отмену через Cancel/Back и атомарный Save. Нативный preview должен соответствовать настоящему RemoteViews; один экземпляр не меняет другой.
-3. Сверяйте PendingIntent, экспортированные компоненты, разрешения, каналы, IPC, bitmap memory и freshness. Не раскрывайте личные данные и не принимайте внешние ID/субъекты как доверенные. Используйте точный APK и нативные результаты Pixel 6 / Pixel Tablet.
-4. AVD/Robolectric/RemoteViews rendering не являются доказательством physical-device/launcher. Источники: [configuration Activity](https://developer.android.com/develop/ui/views/appwidgets/configuration), [advanced widgets](https://developer.android.com/develop/ui/views/appwidgets/advanced).
+1. Следуйте генерации `scripts/icons`, не коммитьте сгенерированный `android/`. Сохраняйте установленный идентификатор приложения и уведомления учебного расписания.
+2. Отслеживание — явное действие пользователя. Проверяйте ограниченное числовое окно пары, актуальность, отказ в разрешении уведомлений, действие остановки и восстановление после запуска.
+3. Проверяйте PendingIntent, экспортированные компоненты, разрешения, каналы, IPC и приватность. Не передавайте персональные данные в системное уведомление.
+4. Используйте точный APK и результаты Pixel 6 / Pixel Tablet. AVD не подтверждает поведение на физическом устройстве. Документация: [уведомления](https://developer.android.com/develop/ui/views/notifications).

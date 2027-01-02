@@ -23,10 +23,6 @@
   "test/logic/schedule_network_perf_test.dart": 543,
   "test/logic/schedule_repo_test.dart": 54,
   "test/logic/study_clock_test.dart": 167,
-  "test/logic/widget_refresh_test.dart": 474,
-  "test/logic/widget_catalog_v2_test.dart": 1763,
-  "test/logic/widget_sync_v2_test.dart": 1763,
-  "test/data/widget_store_v2_test.dart": 1763,
   "test/project/android_launcher_test.dart": 158,
   "test/project/artwork_palette_test.dart": 1,
   "test/project/brand_artwork_test.dart": 469,
@@ -78,6 +74,5 @@
   "test/ui/teacher_schedule_landscape_test.dart": 3009,
   "test/ui/teacher_schedule_test.dart": 713,
   "test/ui/theme_scope_test.dart": 212,
-  "test/ui/visible_clock_test.dart": 81,
-  "test/ui/widget_route_notification_test.dart": 204
+  "test/ui/visible_clock_test.dart": 81
 }

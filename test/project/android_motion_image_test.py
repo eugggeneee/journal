@@ -271,9 +271,9 @@ class AndroidMotionImageTest(unittest.TestCase):
             self.assertIn(value,workflow)
         self.assertIn('scripts/video/android_motion_image.py',workflow)
         # Other stock Play Store recipes still carry their original targets.
-        for path in ('app-android-screens.yml', 'native-video.yml', 'variations-beta27-capture.yml'):
+        for path in ('app-android-screens.yml', 'native-video.yml'):
             self.assertIn('target: google_apis_playstore',(ROOT/'.github/workflows'/path).read_text())
-        self.assertIn('target: google_apis\n',(ROOT/'.github/workflows/widget-probes.yml').read_text())
+        self.assertIn('target: google_apis\n',(ROOT/'.github/workflows/native-app.yml').read_text())
 
 
 if __name__ == '__main__':

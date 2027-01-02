@@ -38,11 +38,8 @@ def encode(obj) -> bytes:
 def group_for(scene: str) -> str:
     """Assign every native route once, fail closed for newly introduced unknown routes."""
     # New beta captures are actual in-app states named without a system
-    # launcher/widget prefix. Map only the explicitly registered route families.
-    if re.fullmatch(r"(?:settings|appearance|absence-settings|settings-extensions)-artwork-(?:0[1-9]|10)", scene):
-        return GROUPS[4]
-    if scene in {"settings-extensions", "settings-extensions-catalog", "settings-extensions-privacy", "settings-extensions-help", "settings-extensions-help-details"} or re.fullmatch(
-            r"settings-extension-(?:now|schedule|tasks|grades|absences|week|actions)(?:-details)?", scene):
+    # launcher prefix. Map only the explicitly registered route families.
+    if re.fullmatch(r"(?:settings|appearance|absence-settings)-artwork-(?:0[1-9]|10)", scene):
         return GROUPS[4]
     if re.fullmatch(r"subject-artwork-(?:empty-)?(?:0[1-9]|10)", scene):
         return GROUPS[2]

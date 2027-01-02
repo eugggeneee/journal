@@ -217,7 +217,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
 
   Future<void> _openSystemSettings() async {
     try {
-      await WidgetSync.channel.invokeMethod<void>('settings');
+      await LessonTrackingBridge.channel.invokeMethod<void>('settings');
     } catch (_) {
       if (mounted) {
         showProblem(
@@ -465,6 +465,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     return SettingsScaffold(
       title: 'Уведомления',
       children: [
+        const LessonTrackingStatus(),
         SettingsGroup(
           'Расписание',
           children: [

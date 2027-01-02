@@ -26,7 +26,7 @@ class HomeHeroScenes(unittest.TestCase):
             self.assertFalse(old & EXTRA)
             (app / 'pubspec.yaml').write_text('version: 1.1.1-beta.27+103\n')
             new = set(app_states.extra_scenes(app))
-            self.assertEqual(new - old, EXTRA | app_states.EXTENSION_SCENES | app_states.ARTWORK_SCENES)
+            self.assertEqual(new - old, EXTRA | app_states.ARTWORK_SCENES)
             self.assertLess(old, new)
             (app / 'lib/ui/home/hero_emblem.dart').unlink()
             with self.assertRaisesRegex(ValueError, 'missing source'):

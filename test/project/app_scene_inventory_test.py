@@ -39,7 +39,7 @@ class AppSceneInventoryTest(unittest.TestCase):
         self.assertLess(old,new)
         self.assertTrue({"schedule-offline-cached","grade-new","home-countdown-61"}<=old)
         self.assertTrue({"schedule-week","reminder-task-time","schedule-changes","grade-calculator"}<=new-old)
-        self.assertFalse(any(x.startswith(("home-widget","lock-widget","launcher")) for x in new))
+        self.assertFalse(any(x.startswith(("springboard","lock-screen","launcher")) for x in new))
         self.assertEqual(len(self.catalog["archive"]["pages"]),24)
         self.assertEqual(len({p["id"] for p in self.catalog["archive"]["pages"]}),24)
 
@@ -99,7 +99,7 @@ class AppSceneInventoryTest(unittest.TestCase):
             self.assertEqual(allowed_scenes(ROOT, palette=True), set(scenes(ROOT)))
             for wide in (False, True):
                 allowed = allowed_scenes(ROOT, wide=wide)
-                self.assertFalse(allowed & {"widgets-settings", "home-widget", "lock-screen", "launcher"})
-        with patch.object(app_states, "extra_scenes", return_value=["widgets-settings"]):
+                self.assertFalse(allowed & {"springboard", "lock-screen", "launcher"})
+        with patch.object(app_states, "extra_scenes", return_value=["launcher-settings"]):
             with self.assertRaisesRegex(ValueError, "Only Journal"):
                 scenes(ROOT)

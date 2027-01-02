@@ -41,7 +41,7 @@ fi
                               env={**self.env,**env})
 
     def test_both_pinned_action_jobs_use_sdk_hook_and_guarded_entrypoint(self):
-        for workflow in ('widget-probes.yml','motion-review.yml'):
+        for workflow in ('native-app.yml','motion-review.yml'):
             value=(ROOT/'.github/workflows'/workflow).read_text()
             with self.subTest(workflow=workflow):
                 action=value.index('uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d')

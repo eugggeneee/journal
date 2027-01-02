@@ -9,7 +9,7 @@ import 'core/palette.dart';
 import 'ui/app/icon_sync.dart';
 import 'ui/app/notification_sync.dart';
 import 'ui/app/schedule_monitor.dart';
-import 'ui/app/widget_sync.dart';
+import 'ui/app/lesson_tracking_bridge.dart';
 import 'data/store.dart';
 import 'logic/schedule/schedule_service.dart';
 import 'ui/app/scope.dart';
@@ -187,8 +187,8 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   late bool _foreground;
   late final NotificationSync _alerts;
   late final ScheduleMonitor _monitor;
-  final _widgets = WidgetSync();
-  int _widgetRestore = 0;
+  late final LessonTrackingBridge _tracking;
+  int _restoreRevision = 0;
 
   static bool _isForeground(AppLifecycleState? state) =>
       state == null ||
@@ -198,26 +198,21 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    widget.repo.onObservedDay = (group, epoch, day, result) =>
-        _widgets.observe(store, group, epoch, day, result);
     _alerts = NotificationSync(store)..start();
     _monitor = ScheduleMonitor(store, widget.repo, _alerts);
-    _widgets.deferPublication(true);
-    store.addListener(_scheduleWidgets);
+    _tracking = LessonTrackingBridge(store, widget.repo);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _monitor.start();
-        unawaited(_restoreWidgets());
+        unawaited(_restoreOnResume());
       }
     });
     WidgetsBinding.instance.addObserver(this);
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
-    _widgets.foreground(_foreground);
     _lifecycle = AppLifecycleListener(
-      onInactive: () => _widgets.schedule(store, immediate: true),
       onResume: () {
         _alerts.refresh();
-        unawaited(_restoreWidgets());
+        unawaited(_restoreOnResume());
       },
       onStateChange: (state) {
         if (state == AppLifecycleState.hidden ||
@@ -227,34 +222,29 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
           store.flushScheduleCache();
         }
         final foreground = _isForeground(state);
-        if (_foreground != foreground) {
-          _widgets.foreground(foreground);
-          _monitor.foreground(foreground);
+        if (state != AppLifecycleState.resumed) {
+          ++_restoreRevision;
+          _tracking.foreground(false);
         }
+        if (_foreground != foreground) _monitor.foreground(foreground);
         if (_foreground != foreground) setState(() => _foreground = foreground);
       },
     );
   }
 
-  Future<void> _restoreWidgets() async {
-    final generation = ++_widgetRestore;
-    _widgets.deferPublication(true);
-    try {
-      await _monitor.restoreForWidgets().timeout(const Duration(seconds: 8));
-    } catch (_) {
-      // A damaged/locked SQLite database must not block the rest of Journal.
-    } finally {
-      if (mounted && generation == _widgetRestore) {
-        _widgets.deferPublication(false);
-        _widgets.schedule(store, revalidate: true);
-      }
+  // A background schedule check may have committed while Journal was away.
+  // Never send the older in-memory copy, or opt in, before its restore ends.
+  Future<void> _restoreOnResume() async {
+    final revision = ++_restoreRevision;
+    _tracking.foreground(false);
+    await _monitor.restoreCurrentSchedule();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (mounted &&
+        revision == _restoreRevision &&
+        (state == null || state == AppLifecycleState.resumed)) {
+      _tracking.foreground(true);
     }
   }
-
-  void _scheduleWidgets() => _widgets.schedule(store);
-
-  @override
-  void didChangePlatformBrightness() => _widgets.schedule(store);
 
   @override
   void didChangeAccessibilityFeatures() {
@@ -267,9 +257,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
     _lifecycle.dispose();
     _monitor.dispose();
     _alerts.dispose();
-    store.removeListener(_scheduleWidgets);
-    widget.repo.onObservedDay = null;
-    _widgets.dispose();
+    _tracking.dispose();
     super.dispose();
   }
 
@@ -316,8 +304,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
                 store: store,
                 repo: widget.repo,
                 alerts: _alerts,
-                retryWidgets: () => _widgets.retry(store),
-                prepareTracking: () => _widgets.ensureTrackingProjection(store),
+                prepareTracking: _tracking.prepare,
                 child: Column(
                   children: [
                     Expanded(child: child ?? const SizedBox.shrink()),

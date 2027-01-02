@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import base64
 import hashlib
 import json
@@ -112,6 +111,7 @@ def validate_atlas(entry, name):
                 and entry['publication'] == LEGACY_PUBLICATION,
                 'Only the current grandfathered beta payload may use Git LFS')
     elif s.get('kind') == 'release-asset':
+        require(entry['tag'] != LEGACY_TAG, 'Grandfathered release cannot be silently republished')
         keys(s, 'kind releaseId assetId tag name')
         require(positive(s['releaseId']) and positive(s['assetId']), 'Invalid asset IDs')
         require(s['tag'] == 'media/penpot/' + entry['sha256'], 'Wrong content-addressed media tag')
@@ -177,9 +177,6 @@ def verify_git(index, ref='HEAD'):
         proof = git('show', f'{ref}:{path}')
         require(digest(proof) == entry['publication']['capturesSha256'], 'Current capture proof bytes changed')
         proofs.add(path)
-        if entry['tag']==LEGACY_TAG and entry['storage']['kind']=='release-asset':
-            from penpot_beta27_promote import validate_cap
-            validate_cap(json.loads(proof),entry)
         if entry['storage']['kind'] == 'lfs':
             loc = entry['storage']
             release_proofs.add('design/penpot/Journal-1.1.1-beta.27-release.json')
@@ -273,19 +270,13 @@ def verify_capture_manifest(entry, path):
     require(digest(path.read_bytes()) == p['capturesSha256'], 'Capture manifest SHA mismatch')
     cap = read_json(path)
     identity = cap.get('identity', {})
-    require(cap.get('schema') == 'journal-penpot-app-widget-current-v1' and cap.get('basePages') == 0,
+    require(cap.get('schema') == 'journal-penpot-app-current-v2' and cap.get('basePages') == 0,
             'New atlas must be current-only, not an appended historical export')
     require(identity.get('source') == p['sourceSha'] and identity.get('tag') == entry['tag'],
             'Capture source/tag mismatch')
     require(positive(cap.get('nativeImageCount')) and positive(cap.get('newPages')), 'Missing native coverage counts')
-    if (entry['tag'], p['sourceSha']) == ('v1.1.0', '007c3efcec2b79f11f93aa5964d01253cf65dcfd'):
-        require(cap.get('widgetStatus') == 'not-present-at-released-source' and type(cap.get('widgetImageCount')) is int
-                and cap['widgetImageCount'] == 0 and cap.get('profileCoverage') == ['portrait', 'android'],
-                'Exact historical stable must declare its actual portrait-only/no-widget coverage')
-    else:
-        require(cap.get('widgetStatus') == 'verified' and positive(cap.get('widgetImageCount'))
-                and cap.get('profileCoverage') == ['portrait', 'android', 'iphone', 'ipad', 'pixel', 'tablet'],
-                'Incomplete native app/widget coverage')
+    require(cap.get('profileCoverage') == ['portrait', 'android', 'iphone', 'ipad', 'pixel', 'tablet']
+            and cap.get('newPages') == 17, 'Incomplete six-profile native app coverage')
     require(cap.get('outputSHA256') == entry['sha256'] and cap.get('outputBytes') == entry['bytes'],
             'Capture archive SHA/size mismatch')
 
@@ -311,7 +302,7 @@ def verify_handoff(entry, channel, run, path, get=None):
         extract(path, artifact, out, set(), {'proof.json', 'captures.json', 'current.penpot'})
         proof = read_json(out / 'proof.json')
         publication = entry['publication']
-        require(proof.get('schema') == 'journal-current-penpot-proof-v1' and proof.get('channel') == channel
+        require(proof.get('schema') == 'journal-current-penpot-proof-v2' and proof.get('channel') == channel
                 and proof.get('tag') == entry['tag'] and proof.get('source') == publication['sourceSha']
                 and proof.get('recipe') == event['head_sha'] and proof.get('run') == run
                 and proof.get('releaseId') == publication['releaseId'] and proof.get('notes') == entry['notes']
@@ -323,7 +314,7 @@ def verify_handoff(entry, channel, run, path, get=None):
                 'Workflow Penpot payload differs from index candidate')
         verify_capture_manifest(entry, out / 'captures.json')
         cap = read_json(out / 'captures.json')
-        require(proof.get('profiles') == cap['profileCoverage'] and proof.get('widgetStatus') == cap['widgetStatus'],
+        require(proof.get('profiles') == cap['profileCoverage'],
                 'Workflow coverage proof differs')
         return (out / 'captures.json').read_bytes()
 
@@ -348,58 +339,6 @@ def extend(old, candidate):
     return validate(new)
 
 
-def same_tag_consolidation(before, after):
-    return bool(before and after and before['tag']==after['tag']==LEGACY_TAG
-                and before['storage']==LEGACY_LOCATOR and before['sha256']==LEGACY_SHA
-                and before['publication']==LEGACY_PUBLICATION and after['storage']['kind']=='release-asset'
-                and after['publication']['releaseId']==LEGACY_PUBLICATION['releaseId']
-                and after['publication']['sourceSha']==LEGACY_PUBLICATION['sourceSha']
-                and after['notes']==before['notes'] and after['sha256']!=before['sha256']
-                and after['publication']['capturesSha256']!=before['publication']['capturesSha256'])
-
-
-def extend_consolidated(old,candidate):
-    validate(old)
-    keys(candidate,'channel atlas')
-    require(candidate['channel']=='beta','Only grandfathered beta.27 is eligible')
-    result=copy.deepcopy(old)
-    atlas=candidate['atlas']
-    validate_atlas(atlas,'beta')
-    require(same_tag_consolidation(old['channels']['beta'],atlas),
-            'Only exact grandfathered beta.27 may be consolidated once')
-    result['channels']['beta']=atlas
-    return validate(result)
-
-
-def verify_consolidation_handoff(entry,run,path,get=None):
-    from owner_artifact import run_receipt,extract,sha256
-    from penpot_beta27_promote import WORKFLOW,ARTIFACT,JOB,STEP,UPLOAD,validate_cap
-    if get is None:
-        def get(route):
-            return json.loads(subprocess.check_output(['gh','api',f'repos/{REPO}/{route}']))
-    event,artifact=run_receipt(get,REPO,run,WORKFLOW,ARTIFACT,JOB,UPLOAD)
-    require(event.get('event')=='workflow_dispatch' and event.get('head_branch')=='main','Wrong trusted main consolidation event')
-    jobs=get(f'actions/runs/{run}/jobs?filter=latest&per_page=100')['jobs']
-    matched=[j for j in jobs if j['name']==JOB]
-    require(len(matched)==1 and all(any(s.get('name')==name and s.get('conclusion')=='success'
-                 for s in matched[0]['steps']) for name in (STEP,'Запечатать точный результат и текущую базу')),
-            'Missing native independent replay and seal')
-    with tempfile.TemporaryDirectory(prefix='single-beta27-handoff-') as tmp:
-        out=Path(tmp)/'handoff'
-        extract(path,artifact,out,set(),{'proof.json','captures.json','current.penpot'})
-        proof=read_json(out/'proof.json');raw=(out/'captures.json').read_bytes()
-        p=entry['publication']
-        require(proof==dict(schema='journal-beta27-single-handoff-v1',channel='beta',tag=LEGACY_TAG,
-                           source=p['sourceSha'],recipe=event['head_sha'],run=run,releaseId=p['releaseId'],
-                           atlasSHA256=entry['sha256'],atlasBytes=entry['bytes'],capturesSHA256=p['capturesSha256']),
-                'Wrong sealed run/asset identity')
-        require(digest(raw)==p['capturesSha256'] and sha256(out/'current.penpot')==entry['sha256']
-                and (out/'current.penpot').stat().st_size==entry['bytes'],'Verified workflow bytes differ')
-        primary=git('show','HEAD:design/penpot/Journal-1.1.1-beta.27-captures.json')
-        validate_cap(read_json(out/'captures.json'),entry,primary_raw=primary)
-        return raw
-
-
 def verify_history(old, updated):
     validate(old)
     validate(updated)
@@ -409,9 +348,6 @@ def verify_history(old, updated):
         if before == after:
             continue
         require(after is not None, 'Current channel removed')
-        if before and same_tag_consolidation(before,after):
-            require(name=='beta','Wrong same-tag consolidation channel')
-            continue
         if before:
             require(version(after['tag']) > version(before['tag']), 'Current channel moved backwards')
             advanced.append(archived(before))
@@ -578,11 +514,6 @@ def main():
     add.add_argument('--expected-index-sha256', required=True)
     add.add_argument('--run', type=int, required=True)
     add.add_argument('--handoff-zip', type=Path, required=True)
-    single=commands.add_parser('replace-consolidated-beta27')
-    single.add_argument('candidate',type=Path)
-    single.add_argument('--expected-index-sha256',required=True)
-    single.add_argument('--run',type=int,required=True)
-    single.add_argument('--handoff-zip',type=Path,required=True)
     retire = commands.add_parser('retire-plan')
     retire.add_argument('previous_index', type=Path)
     retire.add_argument('--previous-revision', required=True)
@@ -623,16 +554,11 @@ def main():
         return
     require(os.environ.get('GITHUB_ACTIONS') != 'true', 'Index application requires local owner review')
     candidate = read_json(args.candidate)
-    migrating=args.command=='replace-consolidated-beta27'
-    if migrating:
-        from owner_artifact import owner_account
-        owner_account(REPO)
-    updated = extend_consolidated(old,candidate) if migrating else extend(old, candidate)
+    updated = extend(old, candidate)
     require(digest(args.index.read_bytes()) == args.expected_index_sha256, 'Stale index SHA')
     verify_git(old)
     entry, channel = candidate['atlas'], candidate['channel']
-    proof = (verify_consolidation_handoff(entry,args.run,args.handoff_zip) if migrating else
-             verify_handoff(entry, channel, args.run, args.handoff_zip))
+    proof = verify_handoff(entry, channel, args.run, args.handoff_zip)
     verify_public_release(entry)
     verify_public_asset(entry['sha256'], entry)
     require(latest_published(channel) == entry['tag'], 'Atlas is not the latest published version')

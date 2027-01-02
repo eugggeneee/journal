@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
-import '../../logic/widget_route.dart';
+import '../../logic/schedule/confirmed_lesson.dart';
 import '../../logic/schedule/schedule_service.dart' show DayState, DayStatus;
-import '../../logic/schedule/schedule_changes.dart';
-import '../kit/sheets/select_sheet.dart';
 import '../schedule/lesson_sheet.dart';
 import '../absences/absence_sheet.dart';
 import '../absences/absences_page.dart';
@@ -30,7 +28,7 @@ import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
 import 'scope.dart';
 import 'record_day.dart';
-import 'widget_sync.dart';
+import 'lesson_tracking_bridge.dart';
 import 'notification_sync.dart';
 import '../../core/dates.dart';
 import '../tasks/tasks_page.dart';
@@ -40,8 +38,6 @@ import 'package:flutter/services.dart'
     show MissingPluginException, PlatformException;
 
 import 'release_link.dart';
-
-part 'widget_navigation.dart';
 
 /// Единая навигация: нижняя панель или компактная панель в низком альбомном окне.
 /// На вкладках с данными справа внизу одна кнопка добавления: любое действие занимает не больше трёх шагов.
@@ -114,31 +110,79 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (schedule != null) showScheduleChanges(context, schedule, store);
   }
 
-  bool _readingWidget = false;
-  bool _checkWidgetAgain = false;
+  bool _readingRoute = false;
+  bool _checkRouteAgain = false;
 
-  void _widgetRouteAvailable() {
+  void _trackingRouteAvailable() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_readWidgetRoutes());
+      if (mounted) unawaited(_readTrackingRoute());
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  Future<void> _readWidgetRoutes() async {
-    _checkWidgetAgain = true;
-    if (_readingWidget) return;
-    _readingWidget = true;
+  Future<void> _readTrackingRoute() async {
+    _checkRouteAgain = true;
+    if (_readingRoute) return;
+    _readingRoute = true;
     try {
-      while (mounted && _checkWidgetAgain) {
-        _checkWidgetAgain = false;
-        await _openWidget();
+      while (mounted && _checkRouteAgain) {
+        _checkRouteAgain = false;
+        await _openTrackingNotification();
       }
     } finally {
-      _readingWidget = false;
+      _readingRoute = false;
     }
   }
 
-  int _widgetSerial = 0;
+  int _navigationSerial = 0;
+
+  Future<void> _openTrackingNotification() async {
+    final serial = _navigationSerial;
+    try {
+      final target = await LessonTrackingBridge.channel.invokeMethod<String>(
+        'open',
+      );
+      if (!mounted ||
+          target != 'now' ||
+          serial != _navigationSerial ||
+          ModalRoute.of(context)?.isCurrent != true)
+        return;
+      final store = StoreScope.of(context);
+      if (!store.onboarded || !store.hasGroup || store.recoveryRequired) return;
+      final repo = StoreScope.repoOf(context), group = store.settings.group;
+      final day = studyDay(repo.clock());
+      DayState? state;
+      try {
+        state = await repo.load(day);
+      } catch (_) {}
+      if (!mounted ||
+          serial != _navigationSerial ||
+          group != store.settings.group ||
+          ModalRoute.of(context)?.isCurrent != true)
+        return;
+      final now = repo.clock();
+      final slot =
+          state?.status == DayStatus.ok &&
+              state?.note == null &&
+              sameDay(day, studyDay(now))
+          ? confirmedLesson(
+              instant: now,
+              group: group,
+              schedule: state?.schedule,
+              bells: store.bellProfileFor(day),
+            )
+          : null;
+      if (slot != null) {
+        showLessonSheet(context, day, slot);
+      } else {
+        _openDay(studyDay(now));
+      }
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
 
   bool _appActive =
       (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
@@ -149,16 +193,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetSync.routeAvailable.addListener(_widgetRouteAvailable);
-    WidgetSync.listenForRoutes();
+    LessonTrackingBridge.routeAvailable.addListener(_trackingRouteAvailable);
+    LessonTrackingBridge.listenForRoutes();
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        unawaited(_readWidgetRoutes());
+        unawaited(_readTrackingRoute());
         _checkRelease();
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_readWidgetRoutes());
+      if (mounted) unawaited(_readTrackingRoute());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkRelease());
   }
@@ -208,7 +252,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetSync.routeAvailable.removeListener(_widgetRouteAvailable);
+    LessonTrackingBridge.routeAvailable.removeListener(_trackingRouteAvailable);
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _alerts?.removeListener(_openAlert);
@@ -227,7 +271,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void _openRecord(RecordDay day, {VoidCallback? restore}) {
     if (!mounted) return;
     final origin = _recordReturn ?? (_tab, restore);
-    _widgetSerial++;
+    _navigationSerial++;
     _sched.jumpTo(day.date, record: day);
     Haptics.selection();
     setState(() {
@@ -239,8 +283,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void _select(int i, {bool haptic = true}) {
     if (i == _tab) return;
     _recordReturn = null;
-    // Returning to this tab must not revive an earlier widget request.
-    _widgetSerial++;
+    // Returning to this tab must not revive an earlier notification tap.
+    _navigationSerial++;
     if (haptic) Haptics.selection();
     setState(() => _tab = i);
   }
@@ -248,7 +292,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   /// Открывает день в расписании: например, «Завтра» или день недели с главной.
   void _openDay(DateTime d, {bool week = false}) {
     Haptics.selection();
-    _widgetSerial++;
+    _navigationSerial++;
     _recordReturn = null;
     _sched.jumpTo(d, week: week);
     if (_tab != 1) setState(() => _tab = 1);

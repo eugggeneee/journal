@@ -47,7 +47,7 @@ def wait(read, now=time.monotonic, sleep=time.sleep):
             print(f'AVD foreground {key} observed for {stamp-since:.2f}s without ANR')
             return
         sleep(3)
-    raise TimeoutError('No stable launcher before widget install')
+    raise TimeoutError('No stable launcher before app install')
 
 
 def main(argv=None):

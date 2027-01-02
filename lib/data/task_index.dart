@@ -6,9 +6,6 @@ typedef TaskPreview = ({
   int overdue,
   int dueToday,
   int dueTomorrow,
-  int beforeWindow,
-  int later,
-  Map<String, int> dueDays,
   List<Task> first,
 });
 
@@ -35,13 +32,12 @@ class TaskIndex {
   List<Task> get open => List.of(_open);
 
   static const previewRows = 7;
-  static const previewDays = 14;
 
   DateTime? _previewDay;
   late TaskPreview _preview;
 
-  /// Home and the personal widget share the same bounded list and calendar
-  /// counters. The full sort stays lazy for consumers of [open].
+  /// Only the first seven tasks and the counters used by Home.
+  /// The full sort stays lazy for consumers of [open].
   TaskPreview preview(DateTime day) {
     if (_previewDay == day) return _preview;
     final tomorrow = addDays(day, 1);
@@ -50,22 +46,15 @@ class TaskIndex {
     // Home additionally compares the actual deadline with local midnight.
     int key(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
     final start = key(day), next = key(tomorrow);
-    final end = key(DateTime.utc(day.year, day.month, day.day + previewDays));
-    final days = <int, int>{};
-    var count = 0, overdue = 0, beforeWindow = 0, later = 0;
+    var count = 0, overdue = 0, dueToday = 0, dueTomorrow = 0;
     for (final task in _source) {
       if (task.done) continue;
       count++;
       final due = task.due;
       if (due.isBefore(day)) overdue++;
       final date = key(due);
-      if (date < start) {
-        beforeWindow++;
-      } else if (date >= end) {
-        later++;
-      } else {
-        days[date] = (days[date] ?? 0) + 1;
-      }
+      if (date == start) dueToday++;
+      if (date == next) dueTomorrow++;
 
       // Most records cannot enter an already full preview. Binary search
       // bounds comparisons even for a newest-first journal.
@@ -82,20 +71,11 @@ class TaskIndex {
       if (first.length == previewRows) first.removeLast();
       first.insert(low, task);
     }
-    final dueDays = <String, int>{};
-    for (var i = 0; i < previewDays && dueDays.length < days.length; i++) {
-      final d = DateTime.utc(day.year, day.month, day.day + i);
-      final n = days[key(d)];
-      if (n != null) dueDays[ymd(d)] = n;
-    }
     _preview = (
       count: count,
       overdue: overdue,
-      dueToday: days[start] ?? 0,
-      dueTomorrow: days[next] ?? 0,
-      beforeWindow: beforeWindow,
-      later: later,
-      dueDays: Map<String, int>.unmodifiable(dueDays),
+      dueToday: dueToday,
+      dueTomorrow: dueTomorrow,
       first: List<Task>.unmodifiable(first),
     );
     _previewDay = day;

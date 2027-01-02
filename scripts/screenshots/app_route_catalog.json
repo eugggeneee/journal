@@ -85,12 +85,6 @@
       "scene": "schedule-week",
       "scope": "Portrait only if the release actually exposes week mode there. Stable v1.1.0 uses wide layout only."
     },
-    "WidgetSettingsPage": {
-      "kind": "captured",
-      "scene": "settings-extensions",
-      "sinceBuild": 103,
-      "scope": "Only Journal’s in-app catalog, help and privacy controls; never launcher, WidgetKit or OS editor."
-    },
     "_RangePage": {
       "kind": "captured",
       "scene": "teacher-schedule-range"
@@ -543,13 +537,11 @@
       },
       {
         "id": "9c839d8a-8bbe-509f-a62b-afa5472775d7",
-        "name": "19 Виджеты · Journal 1.1.1 beta.7",
         "boards": 40,
         "shapeGraphSHA256": "ad5741efec24568e9d6261bc826be89f10a1a15e506d1576f6e7a7728f30455c"
       },
       {
         "id": "c0fbdef5-9d8b-5631-8948-d9a36d65a840",
-        "name": "20 Старт и связь с виджетами · Journal 1.1.1 beta.8",
         "boards": 10,
         "shapeGraphSHA256": "f5b6aa3e6b61e9cf3b036e356910a3d6c3675c8947a8c95d52942902264c6b21"
       },
@@ -561,13 +553,11 @@
       },
       {
         "id": "90ec45fd-546a-523f-b290-790a1b8f43c3",
-        "name": "22 Виджеты и напоминания · Journal",
         "boards": 24,
         "shapeGraphSHA256": "96aac9b818d28d4e2b0e79216652fc6c8cf809b27890e2cb579598740c4684c8"
       },
       {
         "id": "0626903e-4cc7-5133-ac7a-470b33200fca",
-        "name": "23 Расписание, виджеты и уведомления · 1.1.1 beta.9",
         "boards": 44,
         "shapeGraphSHA256": "393a5120ac55539b5242828a0237e576f9f35663f8f51dd7284a87c3e54bb8e8"
       }

@@ -69,6 +69,58 @@ def release_key(meta, digest, runner):
     return hashlib.sha256(json.dumps({**meta,"recipeDigest":digest,"iosRunner":runner},sort_keys=True).encode()).hexdigest()
 
 
+APP_ONLY_LAYOUT = "app-current-v2"
+LAYOUT_MARKER = "scripts/project/penpot-layout.txt"
+
+
+def capture_layout(repo, commit):
+    """The committed marker, not a mutable checkout or guessed version number."""
+    if not SHA.fullmatch(commit):
+        raise ValueError("Invalid recipe revision")
+    entry = subprocess.check_output(["git", "ls-tree", commit, "--", LAYOUT_MARKER],
+                                    cwd=repo, text=True).strip()
+    if not entry:
+        return None
+    if not re.fullmatch(r"100644 blob [0-9a-f]{40}\t" + re.escape(LAYOUT_MARKER), entry):
+        raise ValueError("Invalid committed capture layout marker")
+    data = subprocess.check_output(["git", "show", f"{commit}:{LAYOUT_MARKER}"], cwd=repo)
+    if data != (APP_ONLY_LAYOUT + "\n").encode():
+        raise ValueError("Unreviewed capture layout marker")
+    return APP_ONLY_LAYOUT
+
+
+def select_published_recipe(repo, source, recipe, *, event, smoke=False,
+                            artifacts_only=False, penpot=False, resume_run=""):
+    """Never instrument a different app/capture architecture as a publication.
+
+    Old released sources can use their own immutable recipe for an explicitly
+    non-publishing run if that recipe is complete. A workflow-dispatch handoff
+    is authenticated against its event head SHA, so a newer wrapper must not
+    promise a publishable historical handoff using a different recipe SHA.
+    """
+    old, new = capture_layout(repo, source), capture_layout(repo, recipe)
+    if source == recipe or (old is None and new is None):
+        return recipe  # preserve the pre-migration compatible historical recipe behavior
+    if old == new == APP_ONLY_LAYOUT and recipe_digest(repo, source) == recipe_digest(repo, recipe):
+        return recipe  # identical committed closure (e.g. README-only change)
+    # A real stable release event is authenticated against the published
+    # source SHA (not the default branch's workflow SHA). For compatible
+    # app-only sources its exact tag can therefore safely produce a gallery
+    # even if main has advanced; dispatch/Penpot proof still requires the
+    # event recipe closure above.
+    exact_release_event = event == "release" and old == new == APP_ONLY_LAYOUT
+    if not penpot and not resume_run and (event == "pull_request" or smoke or artifacts_only or exact_release_event):
+        try:
+            recipe_digest(repo, source)
+        except (ValueError, subprocess.CalledProcessError) as error:
+            raise ValueError("The published tag lacks a complete compatible historical recipe; "
+                             "use its archived gallery or pinned historical workflow") from error
+        return source
+    raise ValueError("Published source and current capture recipe are incompatible; "
+                     "use the exact historical tag workflow/verified archive, not a mixed handoff. "
+                     "The current stable/beta gallery and Penpot are unchanged.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", choices=TAGS, required=True)
@@ -79,10 +131,25 @@ def main():
     args = parser.parse_args()
     if not SHA.fullmatch(args.recipe) or args.sha and not args.tag:
         parser.error("Recipe must be a full SHA; source SHA requires an explicit tag")
+    repo = Path.cwd()
     meta = identify(args.channel, args.tag or latest(args.channel), args.sha)
-    digest = recipe_digest(Path.cwd(),args.recipe)
+    tag = meta["tag"]
+    # Fetch the already validated published tag before inspecting committed
+    # compatibility markers. Recheck its actual Git object against the API.
+    subprocess.run(["git", "fetch", "--filter=blob:none", "--no-tags", "--depth=1",
+                    "origin", f"refs/tags/{tag}:refs/tags/{tag}"], cwd=repo, check=True)
+    actual = subprocess.check_output(["git", "rev-parse", f"{tag}^{{commit}}"], cwd=repo, text=True).strip()
+    if actual != meta["sha"]:
+        raise ValueError("Published tag changed during recipe selection")
+    recipe = select_published_recipe(repo, meta["sha"], args.recipe,
+        event=os.environ.get("GITHUB_EVENT_NAME", ""),
+        smoke=os.environ.get("REQUESTED_SMOKE") == "true",
+        artifacts_only=os.environ.get("ARTIFACTS_ONLY") == "true",
+        penpot=os.environ.get("REQUESTED_PENPOT") == "true",
+        resume_run=os.environ.get("REQUESTED_RESUME", ""))
+    digest = recipe_digest(repo, recipe)
     key = release_key(meta,digest,args.ios_runner)
-    outputs = {"tag":meta["tag"],"sha":meta["sha"],"recipe":args.recipe,"digest":digest,"runner":args.ios_runner,"key":key}
+    outputs = {"tag":meta["tag"],"sha":meta["sha"],"recipe":recipe,"digest":digest,"runner":args.ios_runner,"key":key}
     print(json.dumps({**meta,**outputs},ensure_ascii=False))
     if os.environ.get("GITHUB_OUTPUT"):
         with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:

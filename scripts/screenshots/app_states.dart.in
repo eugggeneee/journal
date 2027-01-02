@@ -555,66 +555,6 @@ Future<void> _gradeCalculator(
       ctl.jumpTo(day); await settle();
       await tab(priorTab);
 
-// @extensions
-      // requires: settings-extensions settings-extensions-catalog settings-extensions-privacy settings-extensions-help settings-extensions-help-details settings-extension-now settings-extension-now-details settings-extension-schedule settings-extension-schedule-details settings-extension-tasks settings-extension-tasks-details settings-extension-grades settings-extension-grades-details settings-extension-absences settings-extension-absences-details settings-extension-week settings-extension-week-details settings-extension-actions settings-extension-actions-details
-      // Capture the real in-app catalog, device privacy controls and each
-      // actual help sheet; do not invoke, draw, or impersonate launcher UI.
-      nav().push(MaterialPageRoute<void>(builder: (_) => const WidgetSettingsPage()));
-      await settle();
-      final extensionPage = find.byType(WidgetSettingsPage);
-      final extensionScroll = find.descendant(
-        of: extensionPage,
-        matching: find.byType(Scrollable),
-      ).first;
-      Future<void> revealExtension(Finder item) async {
-        final position = tester.state<ScrollableState>(extensionScroll).position;
-        position.jumpTo(position.minScrollExtent);
-        await settle();
-        if (item.evaluate().isEmpty) {
-          await tester.scrollUntilVisible(item, 220, scrollable: extensionScroll, maxScrolls: 24);
-          await settle();
-        }
-        await Scrollable.ensureVisible(tester.element(item), alignment: .5);
-        await settle();
-        expect(item.hitTestable(), findsOneWidget);
-      }
-      Future<void> captureExtensionSheet(String id, Finder title, Finder end) async {
-        final sheet = find.byType(SheetScaffold);
-        expect(top(sheet), findsOneWidget, reason: id);
-        await checkShot(id, title);
-        // SheetScaffold owns a real SingleChildScrollView of the help rows.
-        // On a phone where everything fits, the lower view may be unchanged;
-        // it is still the authentic whole sheet, not a fabricated scroll.
-        expect(top(end), findsOneWidget, reason: id);
-        await Scrollable.ensureVisible(tester.element(top(end)), alignment: 1);
-        await settle();
-        await checkShot('$id-details', end);
-        await leave();
-      }
-      await checkShot('settings-extensions', extensionPage);
-      await revealExtension(find.text('Как добавить и настроить'));
-      await press(find.text('Как добавить и настроить'));
-      await captureExtensionSheet('settings-extensions-help',
-        find.text('Добавление и настройка'), find.text('Замена старого виджета'));
-      final catalogKind = find.byKey(const ValueKey('widget-kind-week'));
-      await revealExtension(catalogKind);
-      await checkShot('settings-extensions-catalog', catalogKind);
-      for (final kind in JournalWidgetKind.values) {
-        final row = find.byKey(ValueKey('widget-kind-${kind.name}'));
-        await revealExtension(row);
-        await press(row);
-        await captureExtensionSheet('settings-extension-${kind.name}',
-          find.text(kind.title), find.text('Что важно'));
-      }
-      final privacy = find.byKey(const ValueKey('widget-personal-gate'));
-      await revealExtension(privacy);
-      final privacyPosition = tester.state<ScrollableState>(extensionScroll).position;
-      privacyPosition.jumpTo(privacyPosition.maxScrollExtent);
-      await settle();
-      await checkShot('settings-extensions-privacy',find.byKey(const ValueKey('widget-room-gate')));
-      await leave();
-      await tab(priorTab);
-
 // @artwork
       // requires: home-artwork-01 home-artwork-02 home-artwork-03 home-artwork-04 home-artwork-05 home-artwork-06 home-artwork-07 home-artwork-08 home-artwork-09 home-artwork-10
       // requires: home-artwork-folded-01 home-artwork-folded-02 home-artwork-folded-03 home-artwork-folded-04 home-artwork-folded-05 home-artwork-folded-06 home-artwork-folded-07 home-artwork-folded-08 home-artwork-folded-09 home-artwork-folded-10
@@ -625,7 +565,6 @@ Future<void> _gradeCalculator(
       // requires: settings-artwork-01 settings-artwork-02 settings-artwork-03 settings-artwork-04 settings-artwork-05 settings-artwork-06 settings-artwork-07 settings-artwork-08 settings-artwork-09 settings-artwork-10
       // requires: appearance-artwork-01 appearance-artwork-02 appearance-artwork-03 appearance-artwork-04 appearance-artwork-05 appearance-artwork-06 appearance-artwork-07 appearance-artwork-08 appearance-artwork-09 appearance-artwork-10
       // requires: absence-settings-artwork-01 absence-settings-artwork-02 absence-settings-artwork-03 absence-settings-artwork-04 absence-settings-artwork-05 absence-settings-artwork-06 absence-settings-artwork-07 absence-settings-artwork-08 absence-settings-artwork-09 absence-settings-artwork-10
-      // requires: settings-extensions-artwork-01 settings-extensions-artwork-02 settings-extensions-artwork-03 settings-extensions-artwork-04 settings-extensions-artwork-05 settings-extensions-artwork-06 settings-extensions-artwork-07 settings-extensions-artwork-08 settings-extensions-artwork-09 settings-extensions-artwork-10
       // requires: tasks-artwork-empty-01 tasks-artwork-empty-02 tasks-artwork-empty-03 tasks-artwork-empty-04 tasks-artwork-empty-05 tasks-artwork-empty-06 tasks-artwork-empty-07 tasks-artwork-empty-08 tasks-artwork-empty-09 tasks-artwork-empty-10
       // requires: subject-artwork-empty-01 subject-artwork-empty-02 subject-artwork-empty-03 subject-artwork-empty-04 subject-artwork-empty-05 subject-artwork-empty-06 subject-artwork-empty-07 subject-artwork-empty-08 subject-artwork-empty-09 subject-artwork-empty-10
       // One fixed example and the actual Journal routes. The approved art
@@ -739,7 +678,6 @@ Future<void> _gradeCalculator(
           await artworkPage('settings-artwork-$id',const SettingsHomePage(),find.byType(SettingsHeroArtwork),'settings.hero',variant);
           await artworkPage('appearance-artwork-$id',const ThemePage(),find.byType(SettingsHeroArtwork),'settings.hero',variant);
           await artworkPage('absence-settings-artwork-$id',const AbsenceSettingsPage(),find.byType(SettingsHeroArtwork),'settings.hero',variant);
-          await artworkPage('settings-extensions-artwork-$id',const WidgetSettingsPage(),find.byType(SettingsHeroArtwork),'settings.hero',variant);
         }
 
         // Two empty-state routes share an art family. Change only this detached

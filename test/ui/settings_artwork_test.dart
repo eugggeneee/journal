@@ -13,7 +13,6 @@ import 'package:journal/ui/kit/inputs/settings_tiles.dart';
 import 'package:journal/ui/settings/settings_home.dart';
 import 'package:journal/ui/settings/settings_pages.dart';
 import 'package:journal/ui/settings/theme_page.dart';
-import 'package:journal/ui/settings/widget_settings.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,7 +32,6 @@ void main() {
     ('group', SettingsHomePage()),
     ('appearance', ThemePage()),
     ('semester', AbsenceSettingsPage()),
-    ('widget catalog', WidgetSettingsPage()),
   ];
 
   for (final brightness in Brightness.values) {

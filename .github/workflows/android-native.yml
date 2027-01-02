@@ -16,7 +16,8 @@ on:
       - 'pubspec.lock'
       - 'scripts/project/create_native.py'
       - 'scripts/icons/setup_android.py'
-      - 'scripts/widgets/**'
+      - 'packages/journal_tracking_bridge/**'
+      - 'scripts/tracking/android/**'
       - '.github/workflows/android-native.yml'
 
 permissions:

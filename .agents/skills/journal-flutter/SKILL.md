@@ -1,6 +1,6 @@
 ---
 name: journal-flutter
-description: Правки и проверка Flutter и Dart в Journal, включая расписание, хранилище, виджеты, доступность и тесты приложения.
+description: Правки и проверка Flutter и Dart в Journal, включая расписание, хранилище, интерфейс, доступность и тесты приложения.
 ---
 
 # Flutter в Journal

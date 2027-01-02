@@ -32,7 +32,7 @@
 
 | Когда нужен | Локальный скилл |
 |---|---|
-| Dart, состояние, виджеты, доступность или тесты приложения | [journal-flutter](.agents/skills/journal-flutter/SKILL.md) |
+| Dart, состояние, интерфейс, доступность или тесты приложения | [journal-flutter](.agents/skills/journal-flutter/SKILL.md) |
 | Импорт, прототип, редактируемые компоненты или токены Penpot | [journal-penpot](.agents/skills/journal-penpot/SKILL.md) |
 | Новый или изменённый экран, меню, шторка и проверка полноты атласа | [journal-design-qa](.agents/skills/journal-design-qa/SKILL.md) |
 | Диагностика CI, версии, сборки, иконки и галереи | [journal-delivery](.agents/skills/journal-delivery/SKILL.md) |
@@ -40,8 +40,8 @@
 | Проверка безопасного рефакторинга, перемещения файлов и сохранения действующих функций, данных и дизайна. | [journal-change-parity](.agents/skills/journal-change-parity/SKILL.md) |
 | Хранилище SQLite, миграции, офлайн, импорт и экспорт .journal, отмена и восстановление. | [journal-data-integrity](.agents/skills/journal-data-integrity/SKILL.md) |
 | Календарь Минска, расписание, звонки, отсчёт, смена времени устройства и детерминированные тесты. | [journal-time-schedule](.agents/skills/journal-time-schedule/SKILL.md) |
-| SwiftUI, WidgetKit, AppIntents, ActivityKit, App Group и нативное доказательство iPhone/iPad. | [journal-native-ios](.agents/skills/journal-native-ios/SKILL.md) |
-| RemoteViews, AppWidget, Configuration Activity, уведомления, нативный Android тест и безопасность. | [journal-native-android](.agents/skills/journal-native-android/SKILL.md) |
+| SwiftUI, ActivityKit, нативное отслеживание и проверки iPhone/iPad. | [journal-native-ios](.agents/skills/journal-native-ios/SKILL.md) |
+| Уведомления, нативное отслеживание Android, проверки и безопасность. | [journal-native-android](.agents/skills/journal-native-android/SKILL.md) |
 | Bridge Flutter/native, обновление снапшотов, приватность, deep links и безопасное отслеживание. | [journal-native-sync-and-routes](.agents/skills/journal-native-sync-and-routes/SKILL.md) |
 | Пружинная физика, морфинг отсчёта, непрерывные жесты, прерывание и бюджет кадра Flutter. | [journal-motion](.agents/skills/journal-motion/SKILL.md) |
 | Доступность, 320dp, 200% текст, RTL, фокус, контраст, уменьшение движения и системные интерфейсы. | [journal-accessibility](.agents/skills/journal-accessibility/SKILL.md) |
@@ -58,7 +58,7 @@
 
 1. Сверьте версии Flutter/Dart с [pubspec.yaml](pubspec.yaml); для проверок используйте Python 3.10+. Команды для Flutter, подготовки платформ и запуска описаны в [README](README.md#разработка). Не добавляйте в Git сгенерированные `android/`, `ios/`, `build/` и локальные настройки.
 2. Перед вопросом о структуре, владельце файла или изменением связей запустите `python scripts/project/graph.py --check` и посмотрите нужную сущность через [journal-graph](.agents/skills/journal-graph/SKILL.md). Если инструмент недоступен, проверьте импорты и ссылки статически и прямо укажите ограничение.
-3. Сделайте узкое изменение. Новую логику в `lib/logic` и `lib/data` сопровождайте тестом. Для виджетов нужны тесты и воспроизводимые сценарии, включая нативный прогон при изменении платформенной реализации. Видимый пользователю результат запишите в `CHANGELOG.md` под `[Не выпущено]` с датой и временем `Europe/Minsk`.
+3. Сделайте узкое изменение. Новую логику в `lib/logic` и `lib/data` сопровождайте тестом. Изменения нативного отслеживания и уведомлений сопровождайте воспроизводимыми сценариями на обеих платформах. Видимый пользователю результат запишите в `CHANGELOG.md` под `[Не выпущено]` с датой и временем `Europe/Minsk`.
 4. Минимум: `python scripts/project/check.py` и `python -m unittest discover -s test/project -p "*_test.py"`. Для Dart добавьте `flutter analyze` и `flutter test`.
 5. Если менялись отслеживаемые файлы, пересоберите Graphify по зафиксированному дереву. CI генерирует проверяемые артефакты без bot-commit; загрузка сверяется с точными SHA, деревом и контрольной суммой, только владелец подтверждает применение. Не редактируйте граф вручную. Порядок коммитов и PR описан в [CONTRIBUTING.md](CONTRIBUTING.md).
 

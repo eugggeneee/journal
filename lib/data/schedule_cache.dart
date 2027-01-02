@@ -2,7 +2,7 @@ import '../core/dates.dart';
 import 'models.dart';
 
 /// In-memory schedule ordering and positive publication observations.
-/// Persistence, change notifications and widget synchronization remain with
+/// Persistence and change notifications remain with
 /// AppStore; the cache never manufactures empty lessons for unpublished days.
 class ScheduleCache {
   ScheduleCache(this.capacity);

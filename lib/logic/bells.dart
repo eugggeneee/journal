@@ -283,7 +283,7 @@ String? gapBetween(BellProfile p, int from, int to) {
   return '${p.isLunchAfter(from) ? 'Обед' : 'Перерыв'} ${spanText(minutes)}';
 }
 
-/// Единая граница отсчёта для главной карточки и виджетов.
+/// Единая граница отсчёта для главной карточки.
 /// На первой половине пары считаем до паузы, а не до конца второй.
 ({int left, String reason}) dayCountdown(
   BellProfile profile,

@@ -308,93 +308,6 @@ class ScheduleCheckCoordinator {
     }
   }
 
-  /// Restore the exact two-week widget window and its committed status
-  /// evidence, including manual refreshes performed by another engine.
-  /// Unlike a speculative request result, these facts come from SQLite's
-  /// completed day transaction for the same group/generation.
-  Future<Map<String, DayState>> restoreWidgetDays(
-    DateTime first,
-    int count,
-  ) async {
-    final group = _group;
-    final generation = store.watchGeneration;
-    final epoch = store.widgetEpoch;
-    bool current() =>
-        !_closed &&
-        group == _group &&
-        generation == store.watchGeneration &&
-        epoch == store.widgetEpoch;
-    if (!current() || group.isEmpty || count <= 0) return {};
-    final rows = await (await _db).query(
-      'days',
-      columns: ['snapshot', 'status', 'd', 'attempted', 'generation'],
-      where: 'g=? AND d>=? AND d<?',
-      whereArgs: [group, ymd(first), ymd(addDays(first, count))],
-    );
-    final facts = <String, DayState>{};
-    for (final row in rows) {
-      if (!current()) return {};
-      final day = parseYmd(row['d'] as String);
-      if (day == null) continue;
-      final snapshot = _snapshot(row['snapshot']);
-      if (snapshot != null &&
-          snapshot.group == group &&
-          sameDay(snapshot.date, day)) {
-        _apply(snapshot);
-      }
-      if (!current()) return {};
-      if (row['generation'] != generation || row['attempted'] is! int) {
-        continue;
-      }
-      final attempted = DateTime.fromMillisecondsSinceEpoch(
-        row['attempted'] as int,
-      );
-      final cached = store.cachedSchedule(group, day);
-      // A later foreground fetch or a wall-clock rewind must not resurrect
-      // an older failed/negative observation over a verified replacement.
-      final now = clock();
-      if (attempted.isAfter(now) ||
-          (cached != null &&
-              !cached.fetchedAt.isAfter(now) &&
-              cached.fetchedAt.isAfter(attempted) &&
-              !const [
-                'Актуально',
-                'Опубликовано',
-                'Есть изменения',
-              ].contains(row['status']))) {
-        continue;
-      }
-      final status = row['status'];
-      if (status == _notPublished && cached == null) {
-        store.recordPublicationCheck(group, day, attempted);
-        facts[ymd(day)] = unpublishedDay(day, attempted);
-      } else if (status == _noGroup && cached == null) {
-        facts[ymd(day)] = const DayState(DayStatus.noGroup);
-      } else if (status == 'Нет связи') {
-        facts[ymd(day)] = DayState(
-          DayStatus.offline,
-          fromCache: cached != null,
-          note: cached == null ? null : 'cached',
-        );
-      } else if (status == _hostPauseLabel ||
-          status == 'Не удалось подтвердить расписание') {
-        facts[ymd(day)] = DayState(
-          DayStatus.error,
-          fromCache: cached != null,
-          note: cached == null ? null : 'cached',
-        );
-      } else if (const [
-            'Актуально',
-            'Опубликовано',
-            'Есть изменения',
-          ].contains(status) &&
-          cached != null) {
-        facts[ymd(day)] = const DayState(DayStatus.ok);
-      }
-    }
-    return current() ? facts : {};
-  }
-
   Future<bool> _hostPaused(DatabaseExecutor db, DateTime at) async {
     final result = await db.query(
       'host_pauses',
@@ -446,7 +359,18 @@ class ScheduleCheckCoordinator {
     );
   }
 
-  Future<void> run({bool manual = false}) async {
+  Future<void> run({bool manual = false}) => _run(manual: manual);
+
+  /// Like the normal automatic check, but lets the background engine renew
+  /// a current session from this cycle's freshly committed day (not cache).
+  Future<void> runForActiveTracking(
+    void Function(DaySchedule) onConfirmedToday,
+  ) => _run(onConfirmedToday: onConfirmedToday);
+
+  Future<void> _run({
+    bool manual = false,
+    void Function(DaySchedule)? onConfirmedToday,
+  }) async {
     if (!store.hasGroup || _closed || (!manual && !enabled)) return;
     final db = await _db;
     final group = _group;
@@ -552,7 +476,23 @@ class ScheduleCheckCoordinator {
           await _hostPaused(db, clock())) {
         break;
       }
-      await check(day, automatic: !manual);
+      final state = await check(day, automatic: !manual);
+      if (onConfirmedToday != null &&
+          sameDay(day, today) &&
+          state.status == DayStatus.ok &&
+          !state.fromCache &&
+          state.note == null &&
+          !state.showNote &&
+          group == _group &&
+          generation == store.watchGeneration &&
+          !_closed) {
+        final verified = state.schedule;
+        if (verified != null &&
+            verified.group == group &&
+            sameDay(verified.date, day)) {
+          onConfirmedToday(verified);
+        }
+      }
     }
   }
 

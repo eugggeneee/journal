@@ -6,6 +6,7 @@ on:
       source_sha: {required: true, type: string}
       recipe_sha: {required: true, type: string}
       profile: {required: true, type: string}
+      published_stock_control: {required: true, type: boolean}
       wide: {type: boolean, default: false}
       resume_run: {type: string, default: ''}
       release_key: {required: true, type: string}
@@ -29,6 +30,7 @@ jobs:
       SOURCE_SHA: ${{ inputs.source_sha }}
       RECIPE_SHA: ${{ inputs.recipe_sha }}
       PROFILE: ${{ inputs.profile }}
+      PUBLISHED_STOCK_CONTROL: ${{ inputs.published_stock_control }}
       ANDROID_PROFILE: ${{ matrix.model }}
       AVD_DEVICE: ${{ matrix.model == 'tablet' && 'pixel_tablet' || 'pixel_10' }}
       OUTPUT_PATH: ${{ matrix.model == 'android' && 'android/portrait' || format('android/landscape/{0}', matrix.model) }}
@@ -64,6 +66,7 @@ jobs:
           [[ "$RECIPE_SHA" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$RECIPE_SHA" ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
           [[ "$PROFILE" == full || "$PROFILE" == smoke ]]
+          [[ "$PUBLISHED_STOCK_CONTROL" == false || ( "$PUBLISHED_STOCK_CONTROL" == true && "$PROFILE" == smoke ) ]]
           [[ "$RELEASE_KEY" =~ ^[0-9a-f]{64}$ ]]
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.a[0-9]+|-beta\.[0-9]+)?$ ]]
       - name: Подготовить зависимости точной проверки PNG
@@ -129,7 +132,7 @@ jobs:
           ' "$RUNNER_TEMP/tag.lock" pubspec.lock
       - name: Скачать опубликованный APK для отдельного штатного контроля
         continue-on-error: true
-        if: steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke'
+        if: steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke' && inputs.published_stock_control
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -172,7 +175,7 @@ jobs:
           script: bash scripts/screenshots/android_app_entry.sh
       - name: Сохранить результат отдельного контроля штатного Pixel 10
         continue-on-error: true
-        if: always() && steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke'
+        if: always() && steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke' && inputs.published_stock_control
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: pixel-stock-control

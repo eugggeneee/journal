@@ -168,21 +168,21 @@ class WindowCaptureTest(unittest.TestCase):
             self.assertIn(required,code)
         for forbidden in ('CGRequestScreenCaptureAccess', 'SCContentFilter(display:', 'tccutil'):
             self.assertNotIn(forbidden,code)
-        widget = (ROOT/'.github/workflows/widget-probes.yml').read_text().split('\n  android:')[0]
-        for required in ('max-parallel: 1','device: [iPhone, iPad]','runs-on: xcode-27'):
-            self.assertIn(required, widget)
+        native = (ROOT/'.github/workflows/native-app.yml').read_text().split('\n  android:')[0]
+        for required in ('max-parallel: 1','device: iPhone, runner: xcode-27','device: iPad, runner: macos-15','runs-on: ${{ matrix.runner }}'):
+            self.assertIn(required, native)
         motion = (ROOT/'.github/workflows/motion-review.yml').read_text()
         self.assertIn('SimulatorWindow.swift -o',motion)
         self.assertIn("matrix.platform == 'ios' && 'serial' || matrix.side", motion)
 
     def test_standard_apple_runners_share_queue_without_displacing_pending_jobs(self):
         workflows = ROOT/'.github/workflows'
-        widget = (workflows/'widget-probes.yml').read_text().split('  apple:',1)[1].split('  android:',1)[0]
+        native = (workflows/'native-app.yml').read_text().split('  apple:',1)[1].split('  android:',1)[0]
         motion = (workflows/'motion-review.yml').read_text()
         group = 'group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-'
-        self.assertIn(group+'serial', widget)
+        self.assertIn(group+'serial', native)
         self.assertIn(group+"${{ matrix.platform == 'ios' && 'serial' || matrix.side }}",motion)
-        for job in (widget,motion):
+        for job in (native,motion):
             self.assertIn('queue: max',job)
             self.assertNotIn('cancel-in-progress: true',job)
             self.assertNotIn('-large',job)

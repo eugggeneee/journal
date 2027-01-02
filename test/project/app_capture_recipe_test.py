@@ -70,6 +70,52 @@ class Identity(unittest.TestCase):
             self.assertNotEqual(base,app_release.release_key(meta,two,"macos-15"))
             self.assertNotEqual(base,app_release.release_key(meta,after,"macos-26-intel"))
 
+    def test_published_recipe_does_not_mix_app_only_and_historical_sources(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            git(root, "init", "-q")
+            for rel in app_release.INPUTS:
+                name = rel + "/tool" if rel.startswith("scripts/") else rel
+                file = root/name; file.parent.mkdir(exist_ok=True, parents=True); file.write_text(name)
+            def commit(label):
+                git(root, "add", ".")
+                git(root, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", label)
+                return git(root, "rev-parse", "HEAD")
+            historical = commit("historical")
+            marker = root/app_release.LAYOUT_MARKER
+            marker.write_text(app_release.APP_ONLY_LAYOUT + "\n")
+            app_only = commit("app-only")
+            choose = app_release.select_published_recipe
+            self.assertIsNone(app_release.capture_layout(root, historical))
+            self.assertEqual(app_release.capture_layout(root, app_only), app_release.APP_ONLY_LAYOUT)
+            self.assertEqual(choose(root, app_only, app_only, event="workflow_dispatch", penpot=True), app_only)
+            # Explicit artifact checks use the entire historical recipe, never a
+            # current catalog, and are not publishable owner handoffs.
+            for mode in ({"event":"pull_request"}, {"event":"workflow_dispatch", "artifacts_only":True},
+                         {"event":"workflow_dispatch", "smoke":True}):
+                self.assertEqual(choose(root, historical, app_only, **mode), historical)
+                self.assertNotEqual(app_release.recipe_digest(root,historical),app_release.recipe_digest(root,app_only))
+            for mode in ({"event":"workflow_dispatch"}, {"event":"release"},
+                         {"event":"workflow_dispatch","artifacts_only":True,"penpot":True},
+                         {"event":"workflow_dispatch","smoke":True,"resume_run":"12"}):
+                with self.subTest(mode=mode), self.assertRaisesRegex(ValueError,"incompatible"):
+                    choose(root, historical, app_only, **mode)
+            (root/"README.md").write_text("no recipe drift")
+            docs = commit("docs")
+            self.assertEqual(choose(root, app_only, docs, event="workflow_dispatch", penpot=True), docs)
+            (root/"scripts/screenshots/tool").write_text("actual route recipe drift")
+            drift = commit("drift")
+            with self.assertRaisesRegex(ValueError,"incompatible"):
+                choose(root, app_only, drift, event="workflow_dispatch", penpot=True)
+            self.assertEqual(choose(root, app_only, drift, event="pull_request"), app_only)
+            self.assertEqual(choose(root, app_only, drift, event="release"), app_only)
+            with self.assertRaisesRegex(ValueError,"incompatible"):
+                choose(root,app_only,drift,event="release",penpot=True)
+            marker.write_text("unknown-layout\n")
+            unknown = commit("unrecognized marker")
+            with self.assertRaisesRegex(ValueError,"Unreviewed"):
+                choose(root,historical,unknown,event="pull_request")
+
     def test_same_phone_harness_preserves_every_palette_and_both_orientations(self):
         try:
             from palette_capture import fixture, capture_once

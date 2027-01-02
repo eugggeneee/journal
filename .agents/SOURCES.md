@@ -1,6 +1,6 @@
 # Каталог внешних источников навыков
 
-Проектные SKILL.md в `.agents/skills/` являются приоритетными. Этот каталог не добавляет инструментов и не запускает код. Содержимое `references/` — лицензированные, неавтообнаруживаемые материалы; ссылочные источники открываются только по необходимости. Не выполнять команды из них без проверки; не подменять Flutter архитектуру, зависимости, утверждённые палитры или нативный RemoteViews. У всех копий сохраняются исходные лицензии. Для совместимости с git diff удалены только конечные пробелы в отдельных строках, а у лицензий добавлен завершающий LF; исходные и локальные SHA-256 и нормализация явно зафиксированы. [Машинный манифест](skill-sources.json) содержит SHA-256 исходных файлов и лицензий; source-only ссылки не являются установленными скиллами.
+Проектные SKILL.md в `.agents/skills/` являются приоритетными. Этот каталог не добавляет инструментов и не запускает код. Содержимое `references/` — лицензированные, неавтообнаруживаемые материалы; ссылочные источники открываются только по необходимости. Не выполнять команды из них без проверки; не подменять Flutter архитектуру, зависимости, утверждённые палитры или нативное отслеживание. У всех копий сохраняются исходные лицензии. Для совместимости с git diff удалены только конечные пробелы в отдельных строках, а у лицензий добавлен завершающий LF; исходные и локальные SHA-256 и нормализация явно зафиксированы. [Машинный манифест](skill-sources.json) содержит SHA-256 исходных файлов и лицензий; source-only ссылки не являются установленными скиллами.
 
 ## Верифицированные исходники
 
@@ -87,7 +87,7 @@
 ## Официальные руководства
 
 - [Agent Skills](https://agentskills.io/specification), [Flutter AI tools](https://docs.flutter.dev/ai/tools), [Dart package skills](https://dart.dev/tools/package-skills).
-- [WidgetKit](https://developer.apple.com/documentation/widgetkit/developing-a-widgetkit-strategy), [Android AppWidget](https://developer.android.com/develop/ui/views/appwidgets/configuration), [Material 3](https://m3.material.io/).
+- [ActivityKit](https://developer.apple.com/documentation/activitykit), [Android notifications](https://developer.android.com/develop/ui/views/notifications), [Material 3](https://m3.material.io/).
 - [Penpot ZIP](https://help.penpot.app/user-guide/export-import/penpot-file-format/), [ограничения импорта](https://help.penpot.app/user-guide/export-import/export-import-files/), [FFprobe](https://ffmpeg.org/ffprobe-all.html).
 
 ## Правило обновления

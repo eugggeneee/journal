@@ -1,23 +1,17 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:developer' show Timeline;
 import 'dart:io';
 
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../../core/dates.dart';
 import '../../data/store.dart';
+import '../../data/models.dart';
 import '../../logic/schedule/check_coordinator.dart';
-import '../../logic/schedule/schedule_changes.dart';
 import '../../logic/schedule/schedule_service.dart';
-import '../../logic/widget_refresh.dart';
-import '../../logic/widget_catalog_v2.dart' show JournalWidgetSnapshot;
 import 'notification_sync.dart';
-import 'widget_sync.dart';
+import 'lesson_tracking_bridge.dart';
 
 const _name = 'eugggeneee.journal.schedule';
 
@@ -37,145 +31,9 @@ Future<void> _schedule({bool ran = false}) async {
   );
 }
 
-/// Background network work may have started before a foreground grade/task
-/// edit. Reload personal data and restore all committed schedule facts just
-/// before publishing; never re-publish that worker's original AppStore.
-/// The native ordering stamp precedes the final read, so an intervening
-/// foreground publication (even on a wall-clock rewind) cannot lose to it.
-Future<bool> publishLatestScheduleWidgets({
-  required SharedPreferences prefs,
-  required int epoch,
-  required String group,
-  required int generation,
-  required Future<bool> Function() stillCurrent,
-  Map<String, DayState> states = const {},
-}) async {
-  final publicationTickUs =
-      defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS
-      ? Timeline.now
-      : null;
-  await prefs.reload();
-  final latest = await AppStore.load(background: true);
-  final merged = ScheduleCheckCoordinator(latest, background: true);
-  try {
-    if (latest.recoveryRequired ||
-        !latest.widgetV2Ready ||
-        !latest.onboarded ||
-        !latest.hasGroup ||
-        latest.widgetEpoch != epoch ||
-        latest.settings.group != group ||
-        latest.watchGeneration != generation) {
-      return false;
-    }
-    final day = studyDay();
-    final restored = await merged.restoreWidgetDays(
-      addDays(day, 1 - day.weekday),
-      JournalWidgetSnapshot.daysInProjection,
-    );
-    if (!await stillCurrent() || !latest.currentWidgetEpoch) return false;
-    return await WidgetSync.writeBackground(
-      latest,
-      states: {...states, ...restored},
-      publicationTickUs: publicationTickUs,
-    );
-  } finally {
-    merged.dispose();
-    latest.dispose();
-  }
-}
-
-Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
-  final request = WidgetRefreshRequest.parse(input, journalNow());
-  if (request == null) return true;
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.reload();
-  final store = await AppStore.load(background: true);
-  if (store.recoveryRequired || !store.widgetV2Ready) {
-    store.dispose();
-    return false;
-  }
-  final epoch = store.widgetEpoch;
-  final group = store.settings.group;
-  final generation = store.watchGeneration;
-  Future<bool> currentProfile() async {
-    await prefs.reload();
-    final live = await AppStore.load(background: true);
-    final current =
-        live.widgetV2Ready &&
-        epoch == live.widgetEpoch &&
-        live.onboarded &&
-        group == live.settings.group &&
-        generation == live.watchGeneration;
-    live.dispose();
-    return current;
-  }
-
-  final checks = ScheduleCheckCoordinator(
-    store,
-    background: true,
-    stillCurrent: currentProfile,
-  );
-  var status = 'error';
-  try {
-    if (!store.onboarded || !store.hasGroup) {
-      status = 'unavailable';
-    } else {
-      await checks.restore();
-      final old = store.cachedSchedule(group, request.day);
-      final result = await checks.check(request.day);
-      if (await currentProfile()) {
-        // Merge other days committed by another engine before publishing
-        // a whole set of widget frames. No personal data is saved here.
-        await checks.restore();
-        final fresh = store.cachedSchedule(group, request.day);
-        final differs =
-            fresh != null &&
-            (old == null ||
-                compareScheduleSlots(old.slots, fresh.slots).isNotEmpty);
-        status = widgetRefreshStatus(result, changed: differs);
-        if (await currentProfile()) {
-          final published = await publishLatestScheduleWidgets(
-            prefs: prefs,
-            epoch: epoch,
-            group: group,
-            generation: generation,
-            stillCurrent: currentProfile,
-            states: {
-              ymd(request.day): DayState(
-                result.status,
-                fromCache: result.fromCache,
-                reason: result.reason,
-                showNote: result.showNote,
-                note: result.note == null ? null : "cached",
-              ),
-            },
-          );
-          if (!published) status = 'error';
-        } else {
-          status = 'error';
-        }
-      }
-    }
-  } catch (_) {
-    status = 'error';
-  } finally {
-    try {
-      await prefs.setString(request.key, jsonEncode(request.result(status)));
-    } finally {
-      checks.dispose();
-      store.dispose();
-    }
-  }
-  return true;
-}
-
 @pragma('vm:entry-point')
 void scheduleDispatcher() {
   Workmanager().executeTask((name, input) async {
-    if (Platform.isAndroid && name == WidgetRefreshRequest.taskName) {
-      return _refreshWidget(input);
-    }
     if (name != _name) return true;
     if (Platform.isAndroid && !inCheckWindow(journalNow())) return true;
     final prefs = await SharedPreferences.getInstance();
@@ -187,7 +45,6 @@ void scheduleDispatcher() {
     }
     final generation = store.watchGeneration;
     final group = store.settings.group;
-    final epoch = store.widgetEpoch;
     Future<bool> current() async {
       await prefs.reload();
       final latest = await AppStore.load(background: true);
@@ -218,19 +75,29 @@ void scheduleDispatcher() {
         } on PlatformException {}
       }
       if (!inCheckWindow(journalNow())) return true;
-      await checks.run();
+      DaySchedule? verifiedToday;
+      await checks.runForActiveTracking((value) => verifiedToday = value);
+      if (verifiedToday case final verified?) {
+        // Only a genuinely successful current-day fetch may extend an already
+        // active native session. Re-read the current group, epoch and bells.
+        await prefs.reload();
+        final latest = await AppStore.load(background: true);
+        try {
+          if (latest.settings.group == group &&
+              latest.watchGeneration == generation) {
+            await LessonTrackingBridge.refreshActiveLesson(
+              latest,
+              verified,
+              journalNow(),
+            );
+          }
+        } finally {
+          latest.dispose();
+        }
+      }
       // Фоновый isolate обновляет расписание без уведомлений и не
       // переписывает персональные таймеры из устаревшей копии AppStore.
       // Очередь напоминаний сверяется в главном isolate при возобновлении.
-      if (await current()) {
-        await publishLatestScheduleWidgets(
-          prefs: prefs,
-          epoch: epoch,
-          group: group,
-          generation: generation,
-          stillCurrent: current,
-        );
-      }
       return true;
     } catch (_) {
       // Не создавать цепочку повторных сетевых попыток вне окна.
@@ -268,16 +135,6 @@ class ScheduleMonitor {
 
   void start() {
     repo.manualCheck = (day) => checks.check(day);
-    if (Platform.isAndroid) {
-      // The widget must work even when automated timetable checks are off.
-      _jobs = _jobs.then((_) async {
-        try {
-          await _initDispatcher();
-        } catch (_) {
-          // A later Android foreground event can retry initialization.
-        }
-      });
-    }
     store.addListener(_settings);
     _settings();
   }
@@ -297,9 +154,8 @@ class ScheduleMonitor {
         if (state.$1) {
           await _schedule(ran: inCheckWindow(journalNow()));
           if (Platform.isIOS) {
-            final allowed = await WidgetSync.channel.invokeMethod<bool>(
-              'background',
-            );
+            final allowed = await LessonTrackingBridge.channel
+                .invokeMethod<bool>('background');
             alerts.backgroundStatus(allowed == false);
           } else {
             alerts.backgroundStatus(false);
@@ -325,7 +181,7 @@ class ScheduleMonitor {
     Duration delay = checkPeriod;
     try {
       await checks.run();
-      await restoreForWidgets();
+      await restoreCurrentSchedule();
       final last = (await checks.records()).firstOrNull;
       final now = journalNow();
       delay = nextCheck(now, last?.attempt).difference(now);
@@ -342,32 +198,15 @@ class ScheduleMonitor {
     }
   }
 
-  Future<void> restoreForWidgets() async {
+  Future<void> restoreCurrentSchedule() async {
     if (_disposed ||
         !store.hasGroup ||
         (!Platform.isAndroid && !Platform.isIOS))
       return;
-    final group = store.settings.group;
-    final epoch = store.widgetEpoch;
-    final generation = store.watchGeneration;
     try {
-      final day = studyDay();
-      final facts = await checks.restoreWidgetDays(
-        addDays(day, 1 - day.weekday),
-        JournalWidgetSnapshot.daysInProjection,
-      );
-      if (_disposed ||
-          group != store.settings.group ||
-          epoch != store.widgetEpoch ||
-          generation != store.watchGeneration)
-        return;
-      for (final entry in facts.entries) {
-        final date = parseYmd(entry.key);
-        if (date != null)
-          repo.onObservedDay?.call(group, epoch, date, entry.value);
-      }
+      await checks.restore();
     } catch (_) {
-      // The current app cache is still available.
+      // The on-device schedule is still available while the database is locked.
     }
   }
 
@@ -377,7 +216,7 @@ class ScheduleMonitor {
     if (value) {
       unawaited(_tick());
       if (Platform.isIOS && checks.enabled) unawaited(_permission());
-      if (Platform.isAndroid && _dispatcher == null) {
+      if (Platform.isAndroid && checks.enabled && _dispatcher == null) {
         _jobs = _jobs.then((_) async {
           if (_disposed) return;
           try {
@@ -391,7 +230,8 @@ class ScheduleMonitor {
   Future<void> _permission() async {
     try {
       alerts.backgroundStatus(
-        await WidgetSync.channel.invokeMethod<bool>('background') == false,
+        await LessonTrackingBridge.channel.invokeMethod<bool>('background') ==
+            false,
       );
     } on PlatformException {
       alerts.backgroundStatus(true);

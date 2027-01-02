@@ -30,18 +30,60 @@ const _portableFields = {
   'alertLead',
   'alertHour',
 };
+// Read-only compatibility with earlier JOURNAL/1 documents and pending
+// rollback records. These retired keys never enter current state or exports.
+const _retiredFileFlags = {
+  'widgetMore',
+  'widgetArt',
+  'widgetTimes',
+  'widgetHighlight',
+  'widgetDigitsOnly',
+};
+const _retiredFileTheme = 'widgetTheme';
+const _retiredUndoKeys = {
+  ..._retiredFileFlags,
+  _retiredFileTheme,
+  'widgetV2Background',
+  'backgroundWidgets',
+  'widgetEpoch',
+};
+// Drop only retired device data on upgrade, including the former cached
+// publication. Never decode/copy those bytes into the current journal.
+Future<void> _discardRetiredDeviceData(SharedPreferences prefs) async {
+  const keys = {
+    ..._retiredUndoKeys,
+    'widgetV2Schema',
+    'widgetV2Personal',
+    'widgetV2Rooms',
+    'widgetPrivate',
+    'widgetRooms',
+  };
+  for (final key in prefs.getKeys()) {
+    var retired = keys.contains(key);
+    for (final prefix in ['widgetRefreshResult:', 'widgetV2RefreshResult:']) {
+      if (!key.startsWith(prefix)) continue;
+      final suffix = key.substring(prefix.length);
+      final date = suffix.length == 10 ? parseYmd(suffix) : null;
+      retired = date != null && ymd(date) == suffix;
+      break;
+    }
+    if (retired) {
+      try {
+        await prefs.remove(key);
+      } catch (_) {
+        // Retry on a subsequent launch; never prevent access to academic data.
+      }
+    }
+  }
+}
+
 const _restoreKeys = {
   ..._portableFields,
-  ..._oldWidgetFileFlags,
-  _oldWidgetFileTheme,
-  'widgetV2Background',
   AppStore._kData,
   AppStore._kSched,
   'personalAlerts',
   'skippedAlerts',
-  'backgroundWidgets',
   'watchGeneration',
-  'widgetEpoch',
 };
 
 Future<void> _writeKey(
@@ -65,10 +107,13 @@ Future<void> _writeKey(
 Future<bool> _undoRestore(SharedPreferences prefs) async {
   try {
     final raw = jsonDecode(prefs.getString(_restoreUndo)!);
-    if (raw is! Map<String, dynamic> || !raw.keys.every(_restoreKeys.contains))
+    if (raw is! Map<String, dynamic> ||
+        !raw.keys.every(
+          (key) => _restoreKeys.contains(key) || _retiredUndoKeys.contains(key),
+        ))
       return false;
     for (final e in raw.entries) {
-      await _writeKey(prefs, e.key, e.value);
+      if (_restoreKeys.contains(e.key)) await _writeKey(prefs, e.key, e.value);
     }
     if (!await prefs.remove(_restoreUndo)) throw StateError('Undo not cleared');
     return true;
@@ -108,8 +153,8 @@ class _FileExtras {
       final v = e.value;
       if (_flagFields.contains(e.key) && v is bool) continue;
       if (range != null && v is int && v >= range.$1 && v <= range.$2) continue;
-      if (_oldWidgetFileFlags.contains(e.key) && v is bool) continue;
-      if (e.key == _oldWidgetFileTheme && v is String) continue;
+      if (_retiredFileFlags.contains(e.key) && v is bool) continue;
+      if (e.key == _retiredFileTheme && v is String) continue;
       throw const FormatException('Настройки копии повреждены');
     }
 
@@ -152,7 +197,7 @@ class _FileExtras {
     if (skipped.any((s) => !_validSkip(s)))
       throw const FormatException('Некорректная отмена');
     fields.removeWhere(
-      (k, _) => _oldWidgetFileFlags.contains(k) || k == _oldWidgetFileTheme,
+      (k, _) => _retiredFileFlags.contains(k) || k == _retiredFileTheme,
     );
     return _FileExtras(fields, days, rules, skipped);
   }
@@ -168,8 +213,7 @@ class _FileExtras {
 }
 
 extension JournalFiles on AppStore {
-  /// Only user-owned data. Device lock-screen disclosure, granted permissions,
-  /// widget instances, pending OS jobs and network/check leases stay local.
+  /// Only user-owned data. Operating-system permissions and pending jobs stay local.
   String exportJournal() {
     final now = journalNow().millisecondsSinceEpoch;
     final body = jsonEncode({
@@ -261,8 +305,6 @@ extension JournalFiles on AppStore {
       _fileWriting = true;
       final writes = <String, Object?>{
         'watchGeneration': journalNow().microsecondsSinceEpoch,
-        'widgetEpoch': (_prefs.getInt('widgetEpoch') ?? 0) + 1,
-        'widgetV2Background': null,
         AppStore._kData: jsonEncode(candidate.exportMap()),
         'personalAlerts': extras == null
             ? null
@@ -311,7 +353,6 @@ extension JournalFiles on AppStore {
         _cache.restore(extras.days);
         _cacheDirty = false;
       }
-      _widgetEpoch = _prefs.getInt('widgetEpoch') ?? 0;
       _cache.clearMissing();
       _saveFailed = _recoveryRequired = _dataDirty = false;
       _notifyRestored();

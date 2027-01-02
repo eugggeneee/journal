@@ -24,7 +24,7 @@ def action_script():
 
 
 class AndroidEmulatorActionEntryTests(unittest.TestCase):
-    def execute(self, profile, cleanup_fails=False):
+    def execute(self, profile, cleanup_fails=False, stock_control=None, omit_stock_flag=False):
         with tempfile.TemporaryDirectory(prefix="journal runner ") as td:
             out = Path(td)
             python = out / "python3"
@@ -48,6 +48,10 @@ else:
             (out/"pristine").write_text("stock-420-not-installed")
             env={**os.environ,"PATH":str(out)+os.pathsep+os.environ["PATH"],"RUNNER_TEMP":str(out),
                  "PROFILE":profile,"FAIL_ISOLATION":str(int(cleanup_fails))}
+            env.pop("PUBLISHED_STOCK_CONTROL", None)
+            if not omit_stock_flag:
+                env["PUBLISHED_STOCK_CONTROL"] = (
+                    str(profile == "smoke").lower() if stock_control is None else stock_control)
             execution=subprocess.run(["sh","-c",action_script()],env=env,cwd=ROOT,
                                      capture_output=True,text=True,timeout=10)
             log=out/"calls.jsonl"
@@ -73,6 +77,32 @@ else:
         self.assertNotEqual(code,0)
         self.assertEqual(calls,[])
         self.assertEqual(result,"stock-420-not-installed")
+
+    def test_candidate_smoke_skips_published_stock_control_entirely(self):
+        # Even if the hypothetical stock cleanup would fail, no stock control
+        # process may run for an unpublished candidate, so the app smoke runs.
+        code,calls,result=self.execute("smoke",cleanup_fails=True,stock_control="false")
+        self.assertEqual(code,0)
+        self.assertEqual(calls,[["scripts/screenshots/android_app.py","run","capture-app","$RUNNER_TEMP/raw-android"]])
+        self.assertEqual(result,"ordinary-400")
+
+    def test_stock_flag_must_be_boolean_and_explicit_for_smoke_only(self):
+        for profile,flag,omit in (("smoke","wrong",False),("smoke",None,True),("full","true",False)):
+            with self.subTest(profile=profile,flag=flag,omit=omit):
+                code,calls,result=self.execute(profile,stock_control=flag,omit_stock_flag=omit)
+                self.assertNotEqual(code,0)
+                self.assertEqual(calls,[])
+                self.assertEqual(result,"stock-420-not-installed")
+
+    def test_reusable_published_stock_download_and_upload_share_the_candidate_gate(self):
+        caller=(ROOT/".github/workflows/screenshots.yml").read_text()
+        reusable=(ROOT/".github/workflows/app-android-screens.yml").read_text()
+        self.assertIn("published_stock_control: ${{ needs.plan.outputs.candidate == 'false' && needs.plan.outputs.smoke == 'true' }}",caller)
+        self.assertIn("published_stock_control: {required: true, type: boolean}",reusable)
+        self.assertIn("PUBLISHED_STOCK_CONTROL: ${{ inputs.published_stock_control }}",reusable)
+        for command in ("android_app_stock.py download", "name: pixel-stock-control"):
+            step=reusable.split(command,1)[0].rsplit("      - name:",1)[1]
+            self.assertIn("inputs.profile == 'smoke' && inputs.published_stock_control",step)
 
     def test_failed_cleanup_must_block_ordinary_capture(self):
         code,calls,result=self.execute("smoke",cleanup_fails=True)
