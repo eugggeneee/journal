@@ -1,6 +1,6 @@
 {
-  "commit": "7e1f6b6b74da9e3ddb647dca067096c3eb76aed6",
-  "date": "2027-01-02T09:47:55+01:00",
+  "commit": "7d346c5396e0265dff76eb57260044cd3ac5cc54",
+  "date": "2027-01-02T13:34:16+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/SOURCES.md": "9aa8007e631f8771dfe22d098ba63d8b2328b596",
@@ -145,7 +145,7 @@
     "CHANGELOG.md": "22663d4294dd9b68dd9e491d089893fe12547489",
     "CONTRIBUTING.md": "2cbe7b0da08ff424c7aa6f4a09bf6679d8b35a3f",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
-    "README.md": "441b6fb3869be1556b287f0fd9232d2286eb8a29",
+    "README.md": "ec249e82fa173209ee642e3b7fa9ef62b3ed2523",
     "SECURITY.md": "638e7829c6816a59f5281866f13b806f8e6831e7",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/brand/logo-dark.png": "f665020bfb118efd6ff10a7fe62d3f5d7555c34e",
@@ -537,7 +537,7 @@
     "assets/icons/preview/red.png": "bb16e026f08f8fb4ee8ff991db6b8c5045159881",
     "assets/icons/preview/teal.png": "8ba879033ecb44d9074d97d3d0a620bd9974209c",
     "assets/icons/preview/yellow.png": "b956037b1d12ffef5fcdd9f5768045d13f4f4111",
-    "assets/readme/beta.svg": "9d0ce01f3a00eee7d85cc958491aca892a61d5a8",
+    "assets/readme/beta.svg": "1fbca31394473b102c71d7dc92e60fe177091687",
     "assets/readme/ios-icon-dark.png": "8f00aa1aca70d610cb9d114535bf080402d72057",
     "assets/readme/ios-icon-provenance.json": "0d056645a44fe361c2a2768015650ae66fc59409",
     "assets/readme/ios-icon.png": "4aa06bf13b526203dfd8b1a4194689bce2c27c46",
@@ -553,9 +553,9 @@
     "design/mockups/README.md": "4482f8488c88e3b575b3bdb00b90c88f7262c681",
     "design/penpot/Journal-Update.png": "d4eb98ee48b52023e855b6bcbb19c02f3ce9b38d",
     "design/penpot/README.md": "1be2876a79825a2e984141b1fccd592d288163e9",
-    "design/penpot/index.json": "d3dd3c6631d98b6503b81a820550f543f9c84efc",
+    "design/penpot/index.json": "97547c3c6aa1239aec01cddb4a110bb7927a7254",
     "design/penpot/proofs/575a29f62f01a1d54272b468556fbaaf7a98d372c54fd636192efcbb54f498ef.json": "5bfbb557547473bfb5afb42f325243b744c5dd96",
-    "design/penpot/proofs/aa328f00fa5fe591619f256ad2d40880fac6df387a446c24406d8bb45186707a.json": "75111ae60553168800fd79a0131148d560ca2afb",
+    "design/penpot/proofs/8331b8a056fa7289bb1bd63a8a5a7e42cf6b81d61efdec99ae6df64a75befe91.json": "9d3dcca487037679892e4f52364111a82ad4b8a2",
     "design/screenshots/README.md": "16b37dc5f9e5cc52f5125533765dd8876034f97b",
     "design/video/.gitignore": "16be8f2193eadbfc2e56f06968aca064a36735a2",
     "design/video/README.md": "bcd2055bf9cf24479544cf4de7f479463172e5c7",
@@ -1151,6 +1151,6 @@
     "test/ui/week_strip_physics_test.dart": "b1df662a3d2be26f9b1e75842711ada02115b078",
     "test/ui/week_swipe_motion_test.dart": "3bf139d1c2060ec05a92f5ba2f5f37246c33bcfe"
   },
-  "treeSHA256": "f3f2fc98f73b05c4b317feb0b39b62ed6e74262ab16297b3502aca280dddc316",
-  "graphSHA256": "629fcb862654269b159666437a6c42cf66460946289f1de56a9ed38a445b35d0"
+  "treeSHA256": "cb7ff903266185898387c47d561028d3eefb34724b2ff2c948083d976b96f837",
+  "graphSHA256": "4c6332de397106a823fa8640b085d07efc16d7b08a1376ea9b410d740b109964"
 }
