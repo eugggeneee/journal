@@ -110,7 +110,7 @@ jobs:
           set -euo pipefail
           python3 scripts/video/ios_launch_handoff.py pack --app capture-app --out "$RUNNER_TEMP/ios-launch-artifact"
           echo "producer_attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         id: upload
         timeout-minutes: 8
         with:
@@ -121,7 +121,7 @@ jobs:
           if-no-files-found: error
       - name: Сохранить ошибки отдельной сборки Runner.app
         if: failure()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         timeout-minutes: 4
         with:
           name: motion-launch-ios-diagnostics-${{ env.SIDE }}-${{ env.RECIPE_SHA }}-a${{ github.run_attempt }}

@@ -286,7 +286,7 @@ jobs:
               mv "$RUNNER_TEMP/sealed/$folder" "$target"
             fi
           done
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.profile == 'phone' || matrix.profile == 'portrait'
         with:
           name: app-ios-portrait
@@ -294,7 +294,7 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.profile == 'phone'
         with:
           name: app-ios-iphone
@@ -302,7 +302,7 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.profile == 'ipad'
         with:
           name: app-ios-ipad
@@ -390,7 +390,7 @@ jobs:
           python3 scripts/screenshots/app_capture.py legacy --platform ios --root originals --app capture-app --out frames "$@"
           CHANNEL="$GALLERY_CHANNEL" JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
           CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false'
         with:
           name: normalized-gallery
@@ -455,7 +455,7 @@ jobs:
           if [[ "$SMOKE" != true && "$CANDIDATE" == false ]]; then
             JOURNAL_FONT_DIR=originals/android/portrait/fonts python3 scripts/screenshots/android_gallery.py originals "$RUNNER_TEMP/new-pack" capture-app
           fi
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false'
         with:
           name: normalized-android
@@ -527,7 +527,7 @@ jobs:
           python3 scripts/screenshots/app_archive.py seal-owner originals "$RUNNER_TEMP/new-pack" capture-app "$RUNNER_TEMP/gallery" "$RUNNER_TEMP/android-pack" "$RUNNER_TEMP/owner-handoff"
           echo 'Галерея проверена, но не опубликована; владелец применяет owner-handoff.' >> "$GITHUB_STEP_SUMMARY"
       - name: Сохранить проверенный пакет владельцу
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: gallery-owner-handoff
           path: ${{ runner.temp }}/owner-handoff
@@ -594,7 +594,7 @@ jobs:
             --recipe-digest "$RECIPE_DIGEST" --key "$RELEASE_KEY" --runner "$CAPTURE_RUNNER"
           echo 'Атлас собран, проверен; текущий указатель меняется только владельцем после публичного readback.' >> "$GITHUB_STEP_SUMMARY"
       - name: Сохранить только полный текущий атлас
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: penpot-current-handoff
           path: ${{ runner.temp }}/current-penpot

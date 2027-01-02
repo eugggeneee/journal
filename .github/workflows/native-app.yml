@@ -73,7 +73,7 @@ jobs:
       - name: Verify installed Apple host lifecycle
         run: python3 scripts/release/native_app.py run "$DEVICE"
       - name: Preserve verified native receipt
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: native-app-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: evidence/${{ matrix.device }}.json
@@ -135,7 +135,7 @@ jobs:
           pre-emulator-launch-script: bash scripts/acceptance/android_adb.sh start
           script: bash scripts/acceptance/android_adb.sh probe python3 scripts/release/native_app.py run "$DEVICE"
       - name: Preserve verified native receipt
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: native-app-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: evidence/${{ matrix.device }}.json
