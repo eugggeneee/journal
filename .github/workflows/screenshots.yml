@@ -1,603 +1,485 @@
-name: Пак экранов приложения Journal
-
+name: One-time owner-approved beta.29 Penpot media
 on:
-  release:
-    types: [published]
-  pull_request:
-    types: [opened, synchronize, reopened, labeled]
-    paths:
-      - '.github/workflows/screenshots.yml'
-      - '.github/workflows/app-android-screens.yml'
-      - 'scripts/screenshots/**'
   workflow_dispatch:
-    inputs:
-      channel:
-        description: Канал опубликованной версии
-        type: choice
-        options: [stable, beta]
-        default: stable
-      release_tag:
-        description: Точный опубликованный тег (пусто — выбрать последний один раз)
-        type: string
-      source_sha:
-        description: Полный SHA собранного релиза для проверки тега
-        type: string
-      smoke:
-        description: Только один экран на каждой платформе, без публикации
-        type: boolean
-        default: false
-      artifacts_only:
-        description: Только артефакты для проверки макетов, без публикации галереи
-        type: boolean
-        default: false
-      candidate_qa:
-        description: Полная проверка точного beta PR или его проверенного merge в main, только артефакты
-        type: boolean
-        default: false
-      candidate_pr:
-        description: Номер beta PR для candidate_qa (точный head ветки или точный merge SHA на main)
-        type: string
-      penpot:
-        description: Собрать два канала Penpot (только актуальная опубликованная версия выбранного канала)
-        type: boolean
-        default: false
-      resume_run:
-        description: ID прошлого запуска для проверенного продолжения по готовым платформам
-        type: string
-      ios_runner:
-        description: Сервер симулятора iOS
-        type: choice
-        options: [macos-15, macos-26-intel]
-        default: macos-15
-      force_rebuild:
-        description: Повторно проверить съёмку (готовый архив неизменяем)
-        type: boolean
-        default: false
-
-permissions:
-  contents: read
-
-# Two notifications about the same stable tag share a queue, different releases never cancel each other.
+permissions: {}
 concurrency:
-  group: app-gallery-${{ github.event.pull_request.number || github.event.release.tag_name || inputs.release_tag || github.run_id }}-${{ inputs.smoke || 'full' }}
-  # Replacing the same PR/tag QA cancels only its superseded run, never a release.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  GALLERY_CHANNEL: ${{ github.event_name == 'pull_request' && 'beta' || inputs.channel || 'stable' }}
-
+  group: journal-penpot-beta29-media-owner
+  cancel-in-progress: false
 jobs:
-  plan:
-    if: >-
-      (github.event_name == 'pull_request' && github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner && github.event.pull_request.user.login == github.repository_owner &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action != 'labeled' || startsWith(github.event.label.name, 'app-screens:'))) ||
-      github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease)
+  media:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'eugggeneee/journal' && github.repository_owner == 'eugggeneee' && github.ref == 'refs/heads/stage/penpot-beta29-media-owner' && github.actor == 'eugggeneee' && github.triggering_actor == 'eugggeneee'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      tag: ${{ steps.release.outputs.tag }}
-      sha: ${{ steps.release.outputs.sha }}
-      recipe: ${{ steps.release.outputs.recipe }}
-      digest: ${{ steps.release.outputs.digest }}
-      runner: ${{ steps.release.outputs.runner }}
-      key: ${{ steps.release.outputs.key }}
-      ready: ${{ steps.plan.outputs.ready }}
-      compatible: ${{ steps.plan.outputs.compatible }}
-      landscape: ${{ steps.plan.outputs.landscape }}
-      profiles: ${{ steps.plan.outputs.profiles }}
-      smoke: ${{ steps.plan.outputs.smoke }}
-      candidate: ${{ steps.release.outputs.candidate }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.sha }}
-          persist-credentials: false
-          sparse-checkout: |
-            .github/workflows
-            scripts
-      - id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IOS_RUNNER: ${{ inputs.ios_runner || 'macos-15' }}
-          REQUESTED_TAG: ${{ github.event.release.tag_name || inputs.release_tag || '' }}
-          EXPECTED_SHA: ${{ github.event_name == 'release' && github.sha || inputs.source_sha || '' }}
-          CANDIDATE_QA: ${{ inputs.candidate_qa || false }}
-          CANDIDATE_PR: ${{ inputs.candidate_pr || '' }}
-          ARTIFACTS_ONLY: ${{ inputs.artifacts_only || false }}
-          REQUESTED_SMOKE: ${{ inputs.smoke || false }}
-          REQUESTED_RESUME: ${{ inputs.resume_run || '' }}
-          REQUESTED_PENPOT: ${{ inputs.penpot || false }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            QA_LABEL=$(jq -er '
-              .pull_request | if .head.repo.full_name == .base.repo.full_name then
-                [.labels[].name | select(startswith("app-screens:"))] |
-                if length > 1 then error("Choose a single app-screens tag") else .[0] // "" end
-              else "" end' "$GITHUB_EVENT_PATH")
-            REQUESTED_TAG="${QA_LABEL#app-screens:}"
-            if [[ -z "$REQUESTED_TAG" ]]; then
-              python3 scripts/screenshots/app_pr_smoke.py --recipe "$(git rev-parse HEAD)" --ios-runner "$IOS_RUNNER"
-              exit 0
-            fi
-          fi
-          if [[ "$CANDIDATE_QA" == true ]]; then
-            [[ "$REQUESTED_PENPOT" == false ]] || { echo 'Candidate QA cannot prepare published Penpot assets' >&2; exit 1; }
-            python3 scripts/screenshots/app_candidate.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --pr "$CANDIDATE_PR" --ios-runner "$IOS_RUNNER"
-          else
-            [[ -z "$CANDIDATE_PR" ]] || { echo 'candidate_pr requires candidate_qa' >&2; exit 1; }
-            python3 scripts/screenshots/app_release.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --ios-runner "$IOS_RUNNER"
-            echo 'candidate=false' >> "$GITHUB_OUTPUT"
-          fi
-      - id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.release.outputs.tag }}
-          SOURCE_SHA: ${{ steps.release.outputs.sha }}
-          RECIPE_SHA: ${{ steps.release.outputs.recipe }}
-          RELEASE_KEY: ${{ steps.release.outputs.key }}
-          RECIPE_DIGEST: ${{ steps.release.outputs.digest }}
-          CAPTURE_RUNNER: ${{ steps.release.outputs.runner }}
-          SMOKE: ${{ steps.release.outputs.quick == 'true' || inputs.smoke || false }}
-          FORCE: ${{ inputs.force_rebuild || inputs.penpot || false }}
-          CANDIDATE: ${{ steps.release.outputs.candidate }}
-        run: |
-          set -euo pipefail
-          tag="$TAG"
-          if [[ "$CANDIDATE" == true ]]; then
-            [[ "$SOURCE_SHA" == "$RECIPE_SHA" && "$SOURCE_SHA" == "$GITHUB_SHA" ]]
-            source_ref="$SOURCE_SHA"
-            layout=$(git show "$SOURCE_SHA:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
-            if [[ "$SMOKE" == true ]]; then
-              [[ "$GITHUB_EVENT_NAME" == pull_request ]]
-              echo 'PR smoke only: one native screen per platform, exact integration commit; no published tag, gallery or installer proof.' >> "$GITHUB_STEP_SUMMARY"
-            else
-              [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
-              echo 'Candidate QA only (no published tag, gallery or installer proof).' >> "$GITHUB_STEP_SUMMARY"
-            fi
-          else
-            [[ "$CANDIDATE" == false ]]
-            git fetch --filter=blob:none --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
-            [[ "$(git rev-parse "$tag^{commit}")" == "$SOURCE_SHA" ]]
-            source_ref="$tag"
-            layout=$(git show "$tag:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
-          fi
-          if [[ "$layout" != overview-v2 ]]; then
-            echo "compatible=false" >> "$GITHUB_OUTPUT"
-            echo "Историческая схема несовместима; сохранённый пак не изменён." >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::Требуется совместимый сценарий этого тега; галерея не опубликована."
-            exit 1
-          fi
-          echo "compatible=true" >> "$GITHUB_OUTPUT"
-          echo "smoke=$SMOKE" >> "$GITHUB_OUTPUT"
-          if [[ "$SMOKE" != true && "$(git show "$source_ref:scripts/screenshots/landscape-layout.txt" 2>/dev/null || true)" == landscape-v1 ]]; then
-            echo 'landscape=true' >> "$GITHUB_OUTPUT"
-            echo 'profiles=["phone","ipad"]' >> "$GITHUB_OUTPUT"
-          else
-            echo 'landscape=false' >> "$GITHUB_OUTPUT"
-            echo 'profiles=["portrait"]' >> "$GITHUB_OUTPUT"
-          fi
-          ready=false
-          if [[ "$CANDIDATE" == false && "$GITHUB_EVENT_NAME" != pull_request && "$SMOKE" != true && "$FORCE" != true ]] && git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
-            git fetch --depth=1 --filter=blob:none --no-tags origin refs/heads/screenshots
-            ready=$(python3 scripts/screenshots/app_archive.py ready "$PWD")
-          fi
-          echo "ready=$ready" >> "$GITHUB_OUTPUT"
-          if [[ "$CANDIDATE" == false && "$RECIPE_SHA" != "$GITHUB_SHA" && "$GITHUB_EVENT_NAME" != release ]]; then
-            echo 'Historical native artifact check using the exact published source recipe; no owner publication.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "Тег: $TAG. Код: $SOURCE_SHA. Рецепт: $RECIPE_SHA. Готовый архив: $ready." >> "$GITHUB_STEP_SUMMARY"
-  capture:
-    needs: plan
-    if: needs.plan.outputs.compatible == 'true' && needs.plan.outputs.ready == 'false'
-    runs-on: ${{ needs.plan.outputs.runner }}
-    timeout-minutes: 105
-    permissions:
-      contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        profile: ${{ fromJSON(needs.plan.outputs.profiles) }}
-    env:
-      TAG: ${{ needs.plan.outputs.tag }}
-      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
-      RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
-      RELEASE_KEY: ${{ needs.plan.outputs.key }}
-      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
-      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
-      CAPTURE_PROFILE: ${{ matrix.profile }}
-      SMOKE: ${{ needs.plan.outputs.smoke }}
+      contents: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Checkout exact published recipe M (no Git write credentials)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ needs.plan.outputs.recipe }}
+          repository: eugggeneee/journal
+          ref: 4e3d4011d9286bec8996d28d3325e6d8e77023a4
+          path: exact-m
           persist-credentials: false
+          fetch-depth: 1
+          lfs: false
           sparse-checkout: |
-            .github/workflows
-            scripts
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          path: capture-app
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/docs/*
-            /docs/logo.png
-            /docs/logo-dark.png
-            /assets/brand/
-            !/design/
-            !/graphify/
-      - name: Подготовить зависимости точной проверки PNG
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/gallery-venv"
-          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
-          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
-          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
-      - id: resume
+            scripts/project
+            scripts/screenshots
+      - name: Authenticate native handoff and publish only exact public Penpot media
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS: ${{ inputs.resume_run || '' }}
-        run: |
-          set --; if [[ "$SMOKE" == true ]]; then set -- "$@" --smoke; fi
-          python3 scripts/screenshots/app_restore.py --run "$PREVIOUS" --app capture-app --out "$RUNNER_TEMP/sealed" --profile "$CAPTURE_PROFILE" "$@"
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        if: steps.resume.outputs.ready != 'true'
-        with:
-          flutter-version-file: capture-app/.fvmrc
-          channel: stable
-          cache: true
-      - name: Подготовить точные исходники и выполнить нативную съёмку
-        if: steps.resume.outputs.ready != 'true'
+          JOURNAL_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
           set -euo pipefail
-          started=$(date +%s)
-          bash scripts/icons/select_xcode.sh
-          [[ "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
-          [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" ]]
-          (
-            cd capture-app
-            git show HEAD:pubspec.lock > "$RUNNER_TEMP/release.lock"
-            flutter create --no-pub --platforms=ios --org eugggeneee --project-name journal .
-            python3 scripts/icons/setup_ios.py
-            cp "$RUNNER_TEMP/release.lock" pubspec.lock
-            python3 "$GITHUB_WORKSPACE/scripts/screenshots/app_prepare.py" "$PWD"
-            flutter pub get
-            ruby -ryaml -e 'a,b = ARGV.map{|f| YAML.safe_load(File.binread(f)).fetch("packages")}; bad=a.reject{|k,v| v.slice("source","version","description")==b.fetch(k,{}).slice("source","version","description")}; abort("Release dependencies changed: #{bad.keys}") unless bad.empty?' "$RUNNER_TEMP/release.lock" pubspec.lock
-          )
-          echo "Подготовка зависимостей: $(( $(date +%s)-started )) с." >> "$GITHUB_STEP_SUMMARY"
-          set --; if [[ "$SMOKE" == true ]]; then set -- "$@" --smoke; fi
-          time python3 scripts/screenshots/app_ios_run.py --app capture-app --output "$RUNNER_TEMP/sealed" --work "$RUNNER_TEMP/native" --profile "$CAPTURE_PROFILE" "$@"
-      - name: Разнести проверенные профили без повторного копирования PNG
-        run: |
-          set -euo pipefail
-          for p in portrait iphone ipad; do
-            folder="ios/landscape/$p"; [[ "$p" != portrait ]] || folder=ios/portrait
-            if [[ -f "$RUNNER_TEMP/sealed/$folder/capture.json" ]]; then
-              target="$RUNNER_TEMP/upload-$p/$folder"
-              mkdir -p "$(dirname "$target")"
-              mv "$RUNNER_TEMP/sealed/$folder" "$target"
-            fi
-          done
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        if: matrix.profile == 'phone' || matrix.profile == 'portrait'
-        with:
-          name: app-ios-portrait
-          path: ${{ runner.temp }}/upload-portrait
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        if: matrix.profile == 'phone'
-        with:
-          name: app-ios-iphone
-          path: ${{ runner.temp }}/upload-iphone
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        if: matrix.profile == 'ipad'
-        with:
-          name: app-ios-ipad
-          path: ${{ runner.temp }}/upload-ipad
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-  android:
-    needs: plan
-    if: needs.plan.outputs.compatible == 'true' && needs.plan.outputs.ready == 'false'
-    uses: ./.github/workflows/app-android-screens.yml
-    permissions:
-      contents: read
-      actions: read
-    with:
-      tag: ${{ needs.plan.outputs.tag }}
-      source_sha: ${{ needs.plan.outputs.sha }}
-      recipe_sha: ${{ needs.plan.outputs.recipe }}
-      release_key: ${{ needs.plan.outputs.key }}
-      profile: ${{ needs.plan.outputs.smoke == 'true' && 'smoke' || 'full' }}
-      published_stock_control: ${{ needs.plan.outputs.candidate == 'false' && needs.plan.outputs.smoke == 'true' }}
-      wide: ${{ needs.plan.outputs.landscape == 'true' }}
-      resume_run: ${{ inputs.resume_run || '' }}
-  assemble:
-    needs: [plan, capture]
-    runs-on: ubuntu-latest
-    env:
-      TAG: ${{ needs.plan.outputs.tag }}
-      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
-      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
-      RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
-      RELEASE_KEY: ${{ needs.plan.outputs.key }}
-      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
-      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
-      SMOKE: ${{ needs.plan.outputs.smoke }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.recipe }}
-          persist-credentials: false
-          sparse-checkout: |
-            .github/workflows
-            scripts
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          path: capture-app
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/docs/*
-            /docs/logo.png
-            /docs/logo-dark.png
-            /assets/brand/
-            !/design/
-            !/graphify/
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          pattern: app-ios-*
-          merge-multiple: true
-          path: originals
-      - name: Подготовить зависимости точной проверки PNG
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/gallery-venv"
-          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
-          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
-          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
-      - name: Проверить точный набор и его происхождение
-        if: needs.plan.outputs.smoke == 'true' || needs.plan.outputs.candidate == 'true'
-        run: |
-          set -euo pipefail
-          set --
-          if [[ "$SMOKE" == true ]]; then set -- --smoke; fi
-          if [[ "$LANDSCAPE" == true ]]; then set -- "$@" --wide; fi
-          python3 scripts/screenshots/app_capture.py complete --platform ios --root originals --app capture-app "$@" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Собрать прежние рамки и макеты только из полного пака
-        if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          set --; if [[ "$LANDSCAPE" == true ]]; then set -- "$@" --wide; fi
-          python3 scripts/screenshots/app_capture.py legacy --platform ios --root originals --app capture-app --out frames "$@"
-          CHANNEL="$GALLERY_CHANNEL" JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
-          CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false'
-        with:
-          name: normalized-gallery
-          path: ${{ runner.temp }}/new-pack
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-  android_gallery:
-    needs: [plan, android]
-    runs-on: ubuntu-latest
-    env:
-      CANDIDATE: ${{ needs.plan.outputs.candidate }}
-      TAG: ${{ needs.plan.outputs.tag }}
-      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
-      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
-      RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
-      RELEASE_KEY: ${{ needs.plan.outputs.key }}
-      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
-      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
-      SMOKE: ${{ needs.plan.outputs.smoke }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.recipe }}
-          persist-credentials: false
-          sparse-checkout: |
-            .github/workflows
-            scripts
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          path: capture-app
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/docs/*
-            /docs/logo.png
-            /docs/logo-dark.png
-            /assets/brand/
-            !/design/
-            !/graphify/
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          pattern: app-android-*
-          merge-multiple: true
-          path: originals
-      - name: Подготовить зависимости точной проверки PNG
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/gallery-venv"
-          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
-          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
-          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
-      - name: Проверить оригиналы и собрать макеты Pixel
-        run: |
-          set -euo pipefail
-          set --
-          if [[ "$LANDSCAPE" == true ]]; then set -- --wide; fi
-          if [[ "$SMOKE" == true ]]; then set -- --smoke; fi
-          python3 scripts/screenshots/app_capture.py complete --platform android --root originals --app capture-app "$@" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$SMOKE" != true && "$CANDIDATE" == false ]]; then
-            JOURNAL_FONT_DIR=originals/android/portrait/fonts python3 scripts/screenshots/android_gallery.py originals "$RUNNER_TEMP/new-pack" capture-app
-          fi
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false'
-        with:
-          name: normalized-android
-          path: ${{ runner.temp }}/new-pack
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-  publish:
-    needs: [plan, assemble, android_gallery]
-    if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false' && !inputs.candidate_qa && !inputs.artifacts_only && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      TAG: ${{ needs.plan.outputs.tag }}
-      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
-      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
-      RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
-      RELEASE_KEY: ${{ needs.plan.outputs.key }}
-      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
-      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.recipe }}
-          persist-credentials: false
-          sparse-checkout: |
-            .github/workflows
-            scripts
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          path: capture-app
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/docs/*
-            /docs/logo.png
-            /docs/logo-dark.png
-            /assets/brand/
-            !/design/
-            !/graphify/
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          pattern: app-*
-          merge-multiple: true
-          path: originals
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          name: normalized-gallery
-          path: ${{ runner.temp }}/new-pack
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          name: normalized-android
-          path: ${{ runner.temp }}/android-pack
-      - name: Подготовить зависимости точной проверки PNG
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/gallery-venv"
-          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
-          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
-          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
-      - name: Сформировать проверенный пакет владельцу без публикации Git
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python3 scripts/screenshots/app_archive.py seal-owner originals "$RUNNER_TEMP/new-pack" capture-app "$RUNNER_TEMP/gallery" "$RUNNER_TEMP/android-pack" "$RUNNER_TEMP/owner-handoff"
-          echo 'Галерея проверена, но не опубликована; владелец применяет owner-handoff.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Сохранить проверенный пакет владельцу
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: gallery-owner-handoff
-          path: ${{ runner.temp }}/owner-handoff
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-
-  penpot_current:
-    name: Актуальный Penpot
-    needs: [plan, capture, android]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.penpot && needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false' && needs.plan.outputs.ready == 'false'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      actions: read
-    env:
-      TAG: ${{ needs.plan.outputs.tag }}
-      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
-      RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
-      RELEASE_KEY: ${{ needs.plan.outputs.key }}
-      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
-      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
-      GIT_LFS_SKIP_SMUDGE: '1'
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.recipe }}
-          persist-credentials: false
-          sparse-checkout: |
-            .github/workflows
-            scripts
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ needs.plan.outputs.sha }}
-          path: capture-app
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/docs/*
-            /docs/logo.png
-            /docs/logo-dark.png
-            /assets/brand/
-            !/design/
-            !/graphify/
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
-        with:
-          pattern: app-*
-          merge-multiple: true
-          path: originals
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.13'
-      - run: python3 -m pip install pillow==11.3.0
-      - name: Собрать и независимо сверить текущий Penpot
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python3 scripts/project/penpot_current.py --app capture-app --recipe-root "$PWD" --originals originals \
-            --out "$RUNNER_TEMP/current-penpot" \
-            --channel "$GALLERY_CHANNEL" --tag "$TAG" --source "$SOURCE_SHA" --recipe "$RECIPE_SHA" \
-            --recipe-digest "$RECIPE_DIGEST" --key "$RELEASE_KEY" --runner "$CAPTURE_RUNNER"
-          echo 'Атлас собран, проверен; текущий указатель меняется только владельцем после публичного readback.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Сохранить только полный текущий атлас
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: penpot-current-handoff
-          path: ${{ runner.temp }}/current-penpot
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
+          python3 -u - <<'JOURNAL_OWNER_MEDIA_PY'
+          """One-time owner-dispatched beta.29 Penpot media upload, never a Git commit."""
+          import base64
+          import gzip
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          
+          REPO = "eugggeneee/journal"
+          OWNER = "eugggeneee"
+          BRANCH = "refs/heads/stage/penpot-beta29-media-owner"
+          SOURCE = "4e3d4011d9286bec8996d28d3325e6d8e77023a4"
+          RUN = 53285489873
+          RELEASE_TAG = "v1.1.1-beta.29"
+          APP_RELEASE_ID = 507496513
+          KEY = "d847fb905c91603a266e1698473c5c7031d1477820a98e9e17b077dc05e2b156"
+          ZIP_ID = 18464408399
+          ZIP_SHA = "7c1b47e1957c714efd10ca2455ca0981349aa6739b84be4ec5a447ab9063b6b5"
+          ZIP_BYTES = 232810269
+          ATLAS_SHA = "9922021afbe2eb14b49043ecb9cd2bf0a669bf78fc145be83a435ca794013d80"
+          ATLAS_BYTES = 232032801
+          MEDIA_TAG = "media/penpot/" + ATLAS_SHA
+          MEDIA_NAME = ATLAS_SHA + ".penpot"
+          MEDIA_TITLE = "Penpot media " + ATLAS_SHA
+          MEDIA_BODY = ("Content-addressed current Penpot atlas for " + RELEASE_TAG
+                        + "; exact source " + SOURCE + "; SHA256 " + ATLAS_SHA
+                        + "; original native handoff run " + str(RUN)
+                        + ", artifact " + str(ZIP_ID)
+                        + ". No application release or Git commit is created by this workflow.")
+          PROFILES = ["portrait", "android", "iphone", "ipad", "pixel", "tablet"]
+          API = "https://api.github.com/repos/" + REPO
+          ORIGIN_ACTOR = "github-actions[bot]"
+          ORIGIN_TRIGGERING_ACTOR = "eugggeneee"
+          
+          
+          def need(ok, explanation):
+              if not ok:
+                  raise ValueError(explanation)
+          
+          
+          def safe_context(env):
+              need(env.get("GITHUB_REPOSITORY") == REPO
+                   and env.get("GITHUB_REPOSITORY_OWNER") == OWNER
+                   and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                   and env.get("GITHUB_REF") == BRANCH
+                   and env.get("GITHUB_ACTOR") == OWNER
+                   and env.get("JOURNAL_TRIGGERING_ACTOR") == OWNER,
+                   "Only the repository owner may manually dispatch this exact one-time branch")
+              need(bool(env.get("GH_TOKEN")), "No scoped workflow token")
+          
+          
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              """Do not forward bearer credentials to a redirected endpoint."""
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          
+          
+          class RepoAPI:
+              def __init__(self, token):
+                  self.token = token
+                  self.opener = urllib.request.build_opener(NoRedirect())
+          
+              def request(self, route, *, create=False, optional=False):
+                  need(isinstance(route, str) and route.startswith("/") and not route.startswith("//")
+                       and "\\" not in route and ".." not in route.split("?")[0].split("/"),
+                       "Unexpected GitHub API route")
+                  body = None
+                  if create:
+                      # There is exactly one possible HTTP mutation in this script.
+                      need(route == "/releases" and not optional, "Unexpected media creation route")
+                      body = json.dumps({
+                          "tag_name": MEDIA_TAG, "target_commitish": SOURCE,
+                          "name": MEDIA_TITLE, "body": MEDIA_BODY,
+                          "draft": False, "prerelease": True,
+                          "make_latest": "false", "generate_release_notes": False,
+                      }, separators=(",", ":")).encode()
+                  request = urllib.request.Request(
+                      API + route, data=body, method="POST" if create else "GET",
+                      headers={"Authorization": "Bearer " + self.token,
+                               "Accept": "application/vnd.github+json",
+                               "X-GitHub-Api-Version": "2022-11-28",
+                               "Content-Type": "application/json",
+                               "User-Agent": "journal-owner-approved-beta29-media"},
+                  )
+                  try:
+                      with self.opener.open(request, timeout=60) as response:
+                          need(response.status == (201 if create else 200),
+                               "Unexpected GitHub API response status")
+                          data = response.read(32 * 1024 * 1024 + 1)
+                          need(len(data) <= 32 * 1024 * 1024, "Oversized GitHub API response")
+                          return json.loads(data)
+                  except urllib.error.HTTPError as error:
+                      if optional and error.code == 404:
+                          return None
+                      # Deliberately do not print the request or token, and do not treat 403,
+                      # 429, network failures or any other error as an absent release.
+                      raise RuntimeError(f"GitHub API status {error.code} on fixed route") from None
+          
+              def get(self, route):
+                  return self.request("/" + route.lstrip("/"))
+          
+              def lookup_media(self):
+                  return self.request("/releases/tags/" + urllib.parse.quote(MEDIA_TAG, safe=""),
+                                      optional=True)
+          
+              def lookup_media_ref(self):
+                  return self.request("/git/ref/tags/" + urllib.parse.quote(MEDIA_TAG, safe=""),
+                                      optional=True)
+          
+              def create_media(self):
+                  return self.request("/releases", create=True)
+          
+          
+          def validate_existing_release(release, index, api, *, empty=False):
+              need(isinstance(release, dict) and type(release.get("id")) is int
+                   and release["id"] > 0 and release["id"] != APP_RELEASE_ID
+                   and release.get("tag_name") == MEDIA_TAG
+                   and release.get("draft") is False
+                   and release.get("prerelease") is True
+                   and bool(release.get("published_at"))
+                   and index.resolve_tag(MEDIA_TAG, api.get) == SOURCE
+                   and isinstance(release.get("assets"), list),
+                   "Existing media release is not the exact content-addressed published prerelease")
+              assets = release["assets"]
+              if not assets:
+                  # Resume only an empty release created by this identical procedure,
+                  # not any unrelated manual release sharing the tag.
+                  need(empty and release.get("name") == MEDIA_TITLE
+                       and release.get("body") == MEDIA_BODY
+                       and release.get("target_commitish") == SOURCE,
+                       "Unexpected empty media release; owner review required")
+                  return None
+              need(len(assets) == 1, "Media release has unexpected additional assets")
+              asset = assets[0]
+              need(type(asset.get("id")) is int and asset["id"] > 0
+                   and asset.get("name") == MEDIA_NAME
+                   and asset.get("state") == "uploaded"
+                   and asset.get("size") == ATLAS_BYTES
+                   and asset.get("digest") == "sha256:" + ATLAS_SHA,
+                   "Existing media asset is not the exact verified original; never overwrite")
+              return asset
+          
+          
+          def proof_entry(extracted, index):
+              proof_path = extracted / "proof.json"
+              captures_path = extracted / "captures.json"
+              proof_raw = proof_path.read_bytes()
+              captures_raw = captures_path.read_bytes()
+              need(0 < len(proof_raw) <= 1024 * 1024
+                   and 0 < len(captures_raw) <= 16 * 1024 * 1024,
+                   "Proof or synthetic capture manifest exceeds the bounded log transfer")
+              proof = index.read_json(proof_path)
+              captures = index.read_json(captures_path)
+              need(set(proof) == set("schema channel tag notes source recipe releaseId release run key profiles atlasSHA256 atlasBytes capturesSHA256".split())
+                   and set(captures) == set("schema identity baseSHA256 baseTitle basePages basePreservation receipts pages images profileCoverage nativeImageCount newPages newMediaCount newObjectCount outputSHA256 outputBytes".split()),
+                   "Unexpected app-only proof or capture manifest fields")
+              identity = captures.get("identity", {})
+              need(set(identity) == {"tag", "source", "recipe", "releaseKey", "releasePublishedAt"}
+                   and identity.get("tag") == RELEASE_TAG
+                   and identity.get("source") == identity.get("recipe") == SOURCE
+                   and identity.get("releaseKey") == KEY,
+                   "Wrong app-only manifest identity")
+              need(proof.get("schema") == "journal-current-penpot-proof-v2"
+                   and proof.get("channel") == "beta"
+                   and proof.get("run") == RUN
+                   and proof.get("tag") == RELEASE_TAG
+                   and proof.get("source") == proof.get("recipe") == SOURCE
+                   and proof.get("releaseId") == APP_RELEASE_ID
+                   and proof.get("key") == KEY
+                   and proof.get("profiles") == PROFILES
+                   and proof.get("atlasSHA256") == ATLAS_SHA
+                   and proof.get("atlasBytes") == ATLAS_BYTES
+                   and proof.get("capturesSHA256") == hashlib.sha256(captures_raw).hexdigest(),
+                   "The native Penpot proof is not the fixed original beta.29 release evidence")
+              need(captures.get("schema") == "journal-penpot-app-current-v2"
+                   and captures.get("basePages") == 0
+                   and captures.get("profileCoverage") == PROFILES
+                   and captures.get("nativeImageCount") == 1080
+                   and captures.get("newPages") == 17
+                   and captures.get("newMediaCount") == 1080,
+                   "Incomplete beta.29 app-only native coverage")
+              # The original run verifies every actual native image against the exact
+              # source route catalog; additionally reject any historical/widget payload
+              # in the current manifest and independently bind per-profile inventories.
+              from collections import Counter
+              import re
+              forbidden = re.compile(r"widget|launcher|springboard|lock[-_]screen|виджет", re.I)
+              need(not any(forbidden.search(k) for obj in (proof, captures) for k in obj),
+                   "Retired system widget fields must not survive beta.29")
+              counts = dict(portrait=520, android=520, iphone=10, ipad=10, pixel=10, tablet=10)
+              dims = dict(portrait=(1206,2622), android=(1080,2424), iphone=(2622,1206),
+                          ipad=(2360,1640), pixel=(2424,1080), tablet=(2560,1600))
+              pages = captures.get("pages", [])
+              images = captures.get("images", [])
+              need(isinstance(pages, list) and len(pages) == 17
+                   and Counter(p["profile"] for p in pages) == Counter(index=1, portrait=6, android=6, iphone=1, ipad=1, pixel=1, tablet=1)
+                   and sorted(p["index"] for p in pages) == list(range(17))
+                   and not any(forbidden.search(p["name"]) for p in pages),
+                   "Retired or incomplete Penpot page inventory")
+              need(isinstance(images, list) and len(images) == 1080
+                   and Counter(i["profile"] for i in images) == counts
+                   and len({(i["profile"],i["path"]) for i in images}) == 1080
+                   and all((i["width"],i["height"]) == dims[i["profile"]]
+                           and i["path"] == f'{i["theme"]}/{i["scene"]}.png'
+                           and i["theme"] in ("light", "dark")
+                           and re.fullmatch(r"[a-f0-9]{64}", i["sha256"])
+                           and not forbidden.search(i["path"]) for i in images)
+                   and {(i["profile"],i["scene"],i["theme"]) for i in images}
+                        == {(i["profile"],i["scene"],mode) for i in images for mode in ("light", "dark")},
+                   "Retired, invalid, duplicate or unpaired native image inventory")
+              need(set(captures.get("receipts",{})) == set(PROFILES)
+                   and all(captures["receipts"][p]["sceneCount"] == n for p,n in counts.items()),
+                   "Independent capture receipts do not cover the expected current app frames")
+              entry = {
+                  "tag": RELEASE_TAG, "sha256": ATLAS_SHA, "bytes": ATLAS_BYTES,
+                  "notes": proof["notes"],
+                  "publication": {"releaseId": APP_RELEASE_ID, "sourceSha": SOURCE,
+                                  "capturesSha256": proof["capturesSHA256"]},
+              }
+              index.validate_metadata(entry)
+              index.verify_capture_manifest(entry, captures_path)
+              return entry, proof, proof_raw, captures_raw
+          
+          
+          def check_latest(index, api):
+              need(index.latest_published("beta", api=api.get) == RELEASE_TAG,
+                   "A newer beta exists or release identity was changed")
+          
+          
+          def check_published_release(index, api, entry, proof):
+              index.verify_public_release(entry)  # independently signed-out
+              actual = api.get("/releases/" + str(APP_RELEASE_ID))
+              names = {f"Journal-{RELEASE_TAG}-android.apk", f"Journal-{RELEASE_TAG}-ios.ipa"}
+              assets = {asset["name"]: asset["digest"] for asset in actual.get("assets", [])
+                        if asset.get("name") in names and asset.get("state") == "uploaded"}
+              expected = {"channel": "beta", "tag": RELEASE_TAG, "sha": SOURCE,
+                          "release_id": APP_RELEASE_ID, "assets": assets}
+              need(set(assets) == names and proof.get("release") == expected,
+                   "Actual published binary digests differ from the original native proof")
+          
+          
+          def stable_pointer(api):
+              # This workflow never changes the index. Independently detect concurrent
+              # stable-channel movement so a stable mutation cannot be claimed as ours.
+              item = api.get("/contents/design/penpot/index.json?ref=main")
+              need(item.get("type") == "file" and item.get("encoding") == "base64"
+                   and isinstance(item.get("content"), str), "Cannot read current stable Penpot pointer")
+              raw = base64.b64decode("".join(item["content"].split()), validate=True)
+              doc = json.loads(raw)
+              need(doc.get("schema") == 2 and doc.get("repository") == REPO
+                   and isinstance(doc.get("channels", {}).get("stable"), dict),
+                   "Current Penpot stable pointer is missing")
+              return doc["channels"]["stable"]
+          
+          
+          def recover_media(index, api, entry, proof, atlas_file, upload):
+              """The sole permitted mutation: content-addressed prerelease and one asset."""
+              check_latest(index, api)
+              check_published_release(index, api, entry, proof)
+              latest_before = api.get("/releases/latest")
+              stable_before = stable_pointer(api)
+              need(type(latest_before.get("id")) is int
+                   and latest_before.get("prerelease") is False,
+                   "Unable to verify current stable/latest release")
+              ref = api.lookup_media_ref()
+              if ref is not None:
+                  need(index.resolve_tag(MEDIA_TAG, api.get) == SOURCE,
+                       "Existing media tag points to another revision")
+              current = api.lookup_media()
+              if current is None:
+                  # Never create a release for an existing tag without a matching media
+                  # release: an orphan/unrelated tag must be reviewed by its owner.
+                  need(ref is None, "Media tag exists without its exact release; owner review required")
+                  check_latest(index, api)
+                  need(api.lookup_media() is None and api.lookup_media_ref() is None,
+                       "Media release or tag changed before creation; restage")
+                  created = api.create_media()
+                  current = api.lookup_media()
+                  need(current is not None and created.get("id") == current.get("id"),
+                       "Created media release could not be read back uniquely")
+              asset = validate_existing_release(current, index, api, empty=True)
+              release_id = current["id"]
+              if asset is None:
+                  check_latest(index, api)
+                  # Re-read immediately before upload. A concurrent mutation means stop.
+                  now = api.lookup_media()
+                  need(now is not None and now.get("id") == release_id
+                       and validate_existing_release(now, index, api, empty=True) is None,
+                       "Media release changed before artifact upload")
+                  upload(atlas_file)
+                  current = api.lookup_media()
+                  need(current is not None and current.get("id") == release_id,
+                       "Exact media release changed during upload")
+                  asset = validate_existing_release(current, index, api, empty=False)
+                  need(asset is not None, "Media upload is not independently visible")
+              candidate = {
+                  "channel": "beta",
+                  "atlas": {**entry, "storage": {
+                      "kind": "release-asset", "releaseId": release_id,
+                      "assetId": asset["id"], "tag": MEDIA_TAG, "name": MEDIA_NAME,
+                  }},
+              }
+              index.validate_atlas(candidate["atlas"], "beta")
+              # This opens the public browser_download_url with no authentication header
+              # and streams every byte, enforcing both SHA-256 and length.
+              index.verify_public_asset(ATLAS_SHA, candidate["atlas"])
+              check_published_release(index, api, entry, proof)
+              check_latest(index, api)
+              latest_after = api.get("/releases/latest")
+              need(stable_pointer(api) == stable_before, "Stable Penpot pointer changed; no acceptance claimed")
+              need(latest_after.get("id") == latest_before["id"]
+                   and latest_after.get("tag_name") == latest_before.get("tag_name"),
+                   "GitHub latest release changed; do not claim media acceptance")
+              current = api.lookup_media()
+              need(current is not None and current.get("id") == release_id
+                   and validate_existing_release(current, index, api, empty=False)["id"] == asset["id"],
+                   "Media release or asset was changed during signed-out verification")
+              return candidate
+          
+          
+          def log_blob(label, raw, *, compress=False):
+              # Raw UTF-8 bytes preserved exactly; deterministic gzip for the large
+              # synthetic capture manifest. Chunks only contain base64 characters.
+              packed = gzip.compress(raw, compresslevel=9, mtime=0) if compress else raw
+              encoded = base64.b64encode(packed).decode("ascii")
+              chunks = [encoded[i:i+8192] for i in range(0, len(encoded), 8192)]
+              header = {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw),
+                        "packedSHA256": hashlib.sha256(packed).hexdigest(),
+                        "packedBytes": len(packed), "codec": "gzip+base64" if compress else "base64",
+                        "chunks": len(chunks)}
+              print("JOURNAL_" + label + "_HEADER " + json.dumps(header, sort_keys=True))
+              for i, chunk in enumerate(chunks, 1):
+                  print(f"JOURNAL_{label}_CHUNK_{i:06d} {chunk}")
+          
+          
+          def main():
+              safe_context(os.environ)
+              exact = Path("exact-m").resolve()
+              need(subprocess.check_output(["git", "-C", str(exact), "rev-parse", "HEAD"],
+                                           text=True).strip() == SOURCE
+                   and not subprocess.check_output(["git", "-C", str(exact),
+                                                    "status", "--porcelain"],
+                                                   text=True).strip(),
+                   "The checked-out read-only recipe is not the exact clean release M")
+              sys.path.insert(0, str(exact / "scripts/project"))
+              import owner_artifact as artifact
+              import penpot_index as index
+          
+              api = RepoAPI(os.environ["GH_TOKEN"])
+              check_latest(index, api)
+              with tempfile.TemporaryDirectory(prefix="journal-beta29-owner-media-",
+                                               dir=os.environ["RUNNER_TEMP"]) as folder:
+                  root = Path(folder)
+                  # Authenticate the old workflow run and upload step BEFORE downloading.
+                  event, receipt = artifact.run_receipt(
+                      api.get, REPO, RUN, ".github/workflows/screenshots.yml",
+                      "penpot-current-handoff", "Актуальный Penpot",
+                      "Сохранить только полный текущий атлас")
+                  need(event.get("head_sha") == SOURCE
+                       and event.get("head_branch") == "main"
+                       and event.get("event") == "workflow_dispatch"
+                       and event.get("actor", {}).get("login") == ORIGIN_ACTOR
+                       and event.get("triggering_actor", {}).get("login") == ORIGIN_TRIGGERING_ACTOR
+                       and receipt.get("id") == ZIP_ID
+                       and receipt.get("size_in_bytes") == ZIP_BYTES
+                       and receipt.get("digest") == "sha256:" + ZIP_SHA,
+                       "Refusing any alternative handoff, source, recipe or byte identity")
+                  handoff = root / "original-handoff.zip"
+                  with handoff.open("xb") as target:
+                      # gh follows GitHub's sanctioned artifact download redirect. The
+                      # separately scoped authenticated metadata above binds its bytes.
+                      subprocess.run(["gh", "api", "--method", "GET",
+                                     f"repos/{REPO}/actions/artifacts/{ZIP_ID}/zip"],
+                                     stdout=target, check=True)
+                  extracted = root / "verified-handoff"
+                  artifact.extract(handoff, receipt, extracted, set(),
+                                   {"proof.json", "captures.json", "current.penpot"})
+                  entry, proof, proof_raw, captures_raw = proof_entry(extracted, index)
+                  atlas = extracted / "current.penpot"
+                  # Re-run the exact original M29 independent archive verifier against
+                  # the authenticated manifest from the completed original workflow.
+                  from collections import Counter
+                  import penpot_current as current
+                  import penpot_current_gate as gate
+                  captures = index.read_json(extracted / "captures.json")
+                  base = root / "format.penpot"
+                  base_sha = current.fresh_base(base, KEY)
+                  need(base_sha == captures["baseSHA256"], "M29 fresh format template SHA changed")
+                  app_rows = {(row["profile"], row["path"]): (row["sha256"], row["width"], row["height"])
+                              for row in captures["images"]}
+                  need(gate.verify_current_archive(atlas, captures, app_rows, base=base, base_sha=base_sha,
+                           tag=RELEASE_TAG, page_count=17,
+                           expected_profiles=Counter(portrait=6, android=6, iphone=1, ipad=1, pixel=1, tablet=1)) == 17,
+                       "Exact independent M29 current-only ZIP readback failed")
+                  need(atlas.stat().st_size == ATLAS_BYTES
+                       and artifact.sha256(atlas) == ATLAS_SHA,
+                       "Original Penpot media length/SHA mismatch")
+                  # Actual M verifier re-authenticates full successful original run,
+                  # checks independent verification step, outer ZIP byte SHA/CRC,
+                  # schema v2, exact source/tag/release/notes, embedded atlas and manifest.
+                  verified_manifest = index.verify_handoff(entry, "beta", RUN, handoff,
+                                                           get=api.get)
+                  need(verified_manifest == captures_raw, "Exact manifest differs after M verification")
+                  check_published_release(index, api, entry, proof)
+                  check_latest(index, api)
+                  media = root / MEDIA_NAME
+                  atlas.rename(media)
+          
+                  def upload(path):
+                      need(path == media and path.name == MEDIA_NAME
+                           and path.stat().st_size == ATLAS_BYTES
+                           and artifact.sha256(path) == ATLAS_SHA,
+                           "Only the exact approved media file can be uploaded")
+                      # No --clobber, no edits/deletes, no Git push or author impersonation.
+                      subprocess.run(["gh", "release", "upload", MEDIA_TAG, str(path),
+                                      "--repo", REPO], check=True)
+          
+                  candidate = recover_media(index, api, entry, proof, media, upload)
+                  final_event, final_receipt = artifact.run_receipt(
+                      api.get, REPO, RUN, ".github/workflows/screenshots.yml",
+                      "penpot-current-handoff", "Актуальный Penpot",
+                      "Сохранить только полный текущий атлас")
+                  need(final_event.get("head_sha") == SOURCE and final_receipt == receipt
+                       and final_event.get("actor", {}).get("login") == ORIGIN_ACTOR
+                       and final_event.get("triggering_actor", {}).get("login") == ORIGIN_TRIGGERING_ACTOR,
+                       "Original handoff receipt changed during media preparation")
+                  # Owner can reconstruct exact synthetic capture manifest/proof, then
+                  # independently read the public asset and apply index on current main.
+                  log_blob("PENPOT_PROOF", proof_raw)
+                  compact_proof = json.dumps(proof, ensure_ascii=False, sort_keys=True,
+                                             separators=(",", ":"))
+                  if len(compact_proof.encode("utf-8")) <= 30000:
+                      print("JOURNAL_PENPOT_PROOF_JSON " + compact_proof)
+                  log_blob("PENPOT_CAPTURES", captures_raw, compress=True)
+                  print("JOURNAL_PENPOT_CANDIDATE " + json.dumps(candidate, ensure_ascii=False,
+                                                                 sort_keys=True, separators=(",", ":")))
+                  print("Verified signed-out immutable media only. No app release, index or Git commit changed.")
+          
+          
+          if __name__ == "__main__":
+              main()
+          
+          JOURNAL_OWNER_MEDIA_PY
