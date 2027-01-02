@@ -1,6 +1,6 @@
 {
-  "commit": "c5217479044778a4f53952a3f0788877a484c7c9",
-  "date": "2027-01-01T23:22:33+01:00",
+  "commit": "7e1f6b6b74da9e3ddb647dca067096c3eb76aed6",
+  "date": "2027-01-02T09:47:55+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/SOURCES.md": "9aa8007e631f8771dfe22d098ba63d8b2328b596",
@@ -46,7 +46,7 @@
     ".agents/skills/journal-time-schedule/SKILL.md": "80927478c4d8823073c498fabb6d02e082e0a156",
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
     ".fvmrc": "a6445fa3f386537cb02c3bcb935ee51e5fe4c832",
-    ".gitattributes": "be0dd7045f6bb9268ef9ecdfa96ccf2fd86cef0d",
+    ".gitattributes": "4163781c7dee0338d1cd92590367d19e3f2cc5ce",
     ".github/CODEOWNERS": "bf63c935d6c318d8218d09d1848c0ecb7ac4f5a6",
     ".github/ISSUE_TEMPLATE/bug_report.yml": "8bbf781d8f91e7368811337947204a3f2aa8980c",
     ".github/ISSUE_TEMPLATE/config.yml": "2e57956f9fd09ad3d49b8378700c9d9c69c3da25",
@@ -551,13 +551,11 @@
     "design/icon-variants/journal-tinted-reference.png": "1edcea84104270be0a249ade81235b293d07314b",
     "design/icon-variants/journal-tinted.png": "813f6ffe5d5e99ce33e0f8c5eac86dcdf9acd52f",
     "design/mockups/README.md": "4482f8488c88e3b575b3bdb00b90c88f7262c681",
-    "design/penpot/Journal-1.1.1-beta.27-captures.json": "7f3f0a9d45a692e296bb5053c4030f1e37cc6f7d",
-    "design/penpot/Journal-1.1.1-beta.27-release.json": "01c12556d4ceb6423ddd8373a1a19ff372e400ee",
-    "design/penpot/Journal-1.1.1-beta.27.penpot": "f2ccb55efd90804dd18a8ee699de73f9ec021674",
     "design/penpot/Journal-Update.png": "d4eb98ee48b52023e855b6bcbb19c02f3ce9b38d",
     "design/penpot/README.md": "1be2876a79825a2e984141b1fccd592d288163e9",
-    "design/penpot/index.json": "8221086be5273c200b083c4aa1cdc99b4a855276",
+    "design/penpot/index.json": "d3dd3c6631d98b6503b81a820550f543f9c84efc",
     "design/penpot/proofs/575a29f62f01a1d54272b468556fbaaf7a98d372c54fd636192efcbb54f498ef.json": "5bfbb557547473bfb5afb42f325243b744c5dd96",
+    "design/penpot/proofs/aa328f00fa5fe591619f256ad2d40880fac6df387a446c24406d8bb45186707a.json": "75111ae60553168800fd79a0131148d560ca2afb",
     "design/screenshots/README.md": "16b37dc5f9e5cc52f5125533765dd8876034f97b",
     "design/video/.gitignore": "16be8f2193eadbfc2e56f06968aca064a36735a2",
     "design/video/README.md": "bcd2055bf9cf24479544cf4de7f479463172e5c7",
@@ -1153,6 +1151,6 @@
     "test/ui/week_strip_physics_test.dart": "b1df662a3d2be26f9b1e75842711ada02115b078",
     "test/ui/week_swipe_motion_test.dart": "3bf139d1c2060ec05a92f5ba2f5f37246c33bcfe"
   },
-  "treeSHA256": "880cb4d3a86f5b56b3916270509ea74c52c85e5c4e303f3b2518705dabfb8ce7",
-  "graphSHA256": "8b93b3373a479b01f263f5bf45bfbdceb8a2ee9f3f453ed6ace3e6bbfbcce33b"
+  "treeSHA256": "f3f2fc98f73b05c4b317feb0b39b62ed6e74262ab16297b3502aca280dddc316",
+  "graphSHA256": "629fcb862654269b159666437a6c42cf66460946289f1de56a9ed38a445b35d0"
 }
