@@ -313,7 +313,7 @@ jobs:
           script: bash scripts/acceptance/android_adb.sh probe python3 scripts/video/motion_review.py record --app capture-app
       - name: Проверить кадры, метрики и установку
         run: python3 scripts/video/motion_review.py verify --out "$RUNNER_TEMP/motion-review"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: motion-${{ matrix.platform }}-${{ matrix.side }}-${{ env.RECIPE_SHA }}-a${{ github.run_attempt }}
           path: ${{ runner.temp }}/motion-review/
@@ -322,7 +322,7 @@ jobs:
           if-no-files-found: error
       - name: Сохранить только диагностические материалы неудачного прогона
         if: failure()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: motion-diagnostics-${{ matrix.platform }}-${{ matrix.side }}-${{ env.RECIPE_SHA }}-a${{ github.run_attempt }}
           path: |
